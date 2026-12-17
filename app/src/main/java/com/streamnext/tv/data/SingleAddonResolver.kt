@@ -45,26 +45,43 @@ class SingleAddonResolver(
                     error("Configura primero la URL del addon en YT-WatchNext")
                 }
 
-                val cleanBase = addonBaseUrl.trimEnd('/')
-                val queryParam = if (tmdbKey.isNotBlank()) "?api_key=$tmdbKey" else ""
-                val endpoint = "$cleanBase/stream/$mediaType/$tmdbId.json$queryParam"
-                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8000
-                    readTimeout = 8000
-                    setRequestProperty("Accept", "application/json")
+                val cleanBase = addonBaseUrl
+                    .trimEnd('/')
+                    .removeSuffix("/manifest.json")
+
+                val normalizedId = tmdbId.trim()
+                val candidates = buildList {
+                    if (!normalizedId.startsWith("tmdb:", ignoreCase = true) &&
+                        !normalizedId.startsWith("tt", ignoreCase = true)
+                    ) {
+                        add("tmdb:$normalizedId")
+                    }
+                    add(normalizedId)
                 }
 
-                try {
-                    val code = connection.responseCode
-                    if (code !in 200..299) {
-                        error("HTTP $code al consultar el addon")
+                var lastError = ""
+                for (candidateId in candidates) {
+                    val endpoint = "$cleanBase/stream/$mediaType/$candidateId.json"
+                    val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Accept", "application/json")
                     }
-                    val body = connection.inputStream.bufferedReader().use { it.readText() }
-                    parseStreamsJson(body)
-                } finally {
-                    connection.disconnect()
+
+                    try {
+                        val code = connection.responseCode
+                        if (code in 200..299) {
+                            val body = connection.inputStream.bufferedReader().use { it.readText() }
+                            return@runCatching parseStreamsJson(body)
+                        }
+                        lastError = "HTTP $code en /stream/$mediaType/$candidateId.json"
+                    } finally {
+                        connection.disconnect()
+                    }
                 }
+
+                error(lastError.ifBlank { "No se encontraron streams en el addon" })
             }
         }
 
