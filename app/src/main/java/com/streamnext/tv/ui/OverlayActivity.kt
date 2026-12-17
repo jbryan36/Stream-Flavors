@@ -62,14 +62,14 @@ class OverlayActivity : FragmentActivity() {
                 ?: current.sources.firstOrNull()
 
             if (current.isPlayEnabled && chosen != null) {
-                Toast.makeText(
-                    this,
-                    "Reproducir en Media3: ${chosen.streamUrl}",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
+            val intent = android.content.Intent(this, com.streamnext.tv.player.PlayerActivity::class.java).apply {
+                putExtra(com.streamnext.tv.player.PlayerActivity.EXTRA_STREAM_URL, chosen.streamUrl)
+                putExtra(com.streamnext.tv.player.PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle)
+                }
+                startActivity(intent)
+           }
         }
-
+        
         observeState()
 
         // Si abres la Activity sin Intent real en pruebas, puedes pasar un ID de prueba como "tt15239678"
@@ -95,7 +95,7 @@ class OverlayActivity : FragmentActivity() {
     }
 
     private fun renderStatusChip(type: StatusBadgeType, text: String) {
-        statusChip.visibility = View.VISIBLE
+           statusChip.visibility = View.VISIBLE
         statusChip.text = text
 
         when (type) {
