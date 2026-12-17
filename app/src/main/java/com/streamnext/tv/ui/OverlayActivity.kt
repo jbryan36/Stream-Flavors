@@ -1,10 +1,10 @@
 package com.streamnext.tv.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
-import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
 import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SingleAddonResolver
+import com.streamnext.tv.player.PlayerActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -27,46 +28,6 @@ class OverlayActivity : FragmentActivity() {
             addonBaseUrl = tempAddonUrl,
             imdbKey = tempImdbKey
         )
-        val result: Result<List<com.streamnext.tv.data.AddonStream>> =
-                resolver.fetchStreams(imdbId = imdbId, mediaType = mediaType)
-
-            result.onSuccess { fetched ->
-                if (fetched.isEmpty()) {
-                    _uiState.value = StreamUiState(
-                        badgeType = StatusBadgeType.ERROR,
-                        badgeText = "Error",
-                        statusDetail = "El addon no devolvió streams para $imdbId.",
-                        isPlayEnabled = false
-                    )
-                } else {
-                    val mapped = fetched.mapIndexed { index, item ->
-                        StreamSourceItem(
-                            id = item.id.ifBlank { "stream-$index" },
-                            sourceName = "Addon Único",
-                            releaseTitle = item.title,
-                            quality = item.quality,
-                            sizeLabel = "Stream",
-                            audioLabel = mediaType.uppercase(),
-                            streamUrl = item.url
-                        )
-                    }
-                    _uiState.value = StreamUiState(
-                        badgeType = StatusBadgeType.READY,
-                        badgeText = "Ready",
-                        statusDetail = "${mapped.size} fuentes listas para $imdbId",
-                        sources = mapped,
-                        selectedSourceId = mapped.first().id,
-                        isPlayEnabled = true
-                    )
-                }
-            }.onFailure { error ->
-                _uiState.value = StreamUiState(
-                    badgeType = StatusBadgeType.ERROR,
-                    badgeText = "Error",
-                    statusDetail = error.message ?: "Error al consultar el addon.",
-                    isPlayEnabled = false
-                )
-            }
     }
 
     private val _uiState = MutableStateFlow(StreamUiState())
@@ -90,7 +51,7 @@ class OverlayActivity : FragmentActivity() {
         sourceAdapter = SourceAdapter { selectedItem ->
             _uiState.value = _uiState.value.copy(
                 selectedSourceId = selectedItem.id,
-                statusSubtitle = "Seleccionado: ${selectedItem.quality} · ${selectedItem.sourceName}"
+                statusDetail = "Seleccionado: ${selectedItem.quality} · ${selectedItem.sourceName}"
             )
         }
 
@@ -103,14 +64,14 @@ class OverlayActivity : FragmentActivity() {
                 ?: current.sources.firstOrNull()
 
             if (current.isPlayEnabled && chosen != null) {
-            val intent = android.content.Intent(this, com.streamnext.tv.player.PlayerActivity::class.java).apply {
-                putExtra(com.streamnext.tv.player.PlayerActivity.EXTRA_STREAM_URL, chosen.streamUrl)
-                putExtra(com.streamnext.tv.player.PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle)
+                val playerIntent = Intent(this, PlayerActivity::class.java).apply {
+                    putExtra(PlayerActivity.EXTRA_STREAM_URL, chosen.streamUrl)
+                    putExtra(PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle)
                 }
-                startActivity(intent)
-           }
+                startActivity(playerIntent)
+            }
         }
-        
+
         observeState()
 
         // Si abres la Activity sin Intent real en pruebas, puedes pasar un ID de prueba como "tt15239678"
@@ -136,7 +97,7 @@ class OverlayActivity : FragmentActivity() {
     }
 
     private fun renderStatusChip(type: StatusBadgeType, text: String) {
-           statusChip.visibility = View.VISIBLE
+        statusChip.visibility = View.VISIBLE
         statusChip.text = text
 
         when (type) {
