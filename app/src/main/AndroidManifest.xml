@@ -10,6 +10,11 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
+    <queries>
+        <package android:name="com.ytwatchnext.tv" />
+        <provider android:authorities="com.ytwatchnext.tv.player" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:label="Stream Next"
