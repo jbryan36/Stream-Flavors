@@ -20,13 +20,13 @@ import kotlinx.coroutines.launch
 class OverlayActivity : FragmentActivity() {
 
     // Configuración temporal aislada (luego vendrá del ContentProvider de YT-WatchNext)
-    private val tempImdbKey = "TEMP_IMDB_KEY"
+    private val tempTmdbKey = ""
     private val tempAddonUrl = "https://addon-unico-ejemplo.local"
 
-        private val resolver by lazy {
+    private val resolver by lazy {
         SingleAddonResolver(
             addonBaseUrl = tempAddonUrl,
-            imdbKey = tempImdbKey
+            tmdbKey = tempTmdbKey
         )
     }
 
@@ -74,8 +74,8 @@ class OverlayActivity : FragmentActivity() {
 
         observeState()
 
-        // Si abres la Activity sin Intent real en pruebas, puedes pasar un ID de prueba como "tt15239678"
-        val rawInput = intent?.dataString.orEmpty().ifBlank { "tt15239678" }
+        // Si abres la Activity sin Intent real en pruebas, usa un ID de TMDb de prueba (ej. "27205")
+        val rawInput = intent?.dataString.orEmpty().ifBlank { "27205" }
         resolveAndLoadStreams(rawInput)
     }
 
@@ -124,35 +124,35 @@ class OverlayActivity : FragmentActivity() {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
                 badgeText = "Cargando",
-                statusDetail = "Extrayendo IMDb ID...",
+                statusDetail = "Extrayendo TMDb ID...",
                 isPlayEnabled = false
             )
 
-            val imdbId = resolver.extractImdbId(rawInput)
-            if (imdbId == null) {
+            val tmdbId = resolver.extractTmdbId(rawInput)
+            if (tmdbId == null) {
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
                     badgeText = "Error",
-                    statusDetail = "No se encontró un IMDb ID válido en el enlace.",
+                    statusDetail = "No se encontró un ID de TMDb válido en el enlace.",
                     isPlayEnabled = false
                 )
                 return@launch
             }
 
-            val mediaType = if (imdbId.contains(":")) "series" else "movie"
+            val mediaType = if (tmdbId.contains(":")) "series" else "movie"
             _uiState.value = _uiState.value.copy(
-                statusDetail = "Consultando addon para $imdbId ($mediaType)..."
+                statusDetail = "Consultando addon para $tmdbId ($mediaType)..."
             )
 
             val result: Result<List<AddonStream>> =
-                resolver.fetchStreams(imdbId = imdbId, mediaType = mediaType)
+                resolver.fetchStreams(tmdbId = tmdbId, mediaType = mediaType)
 
             result.onSuccess { fetched: List<AddonStream> ->
                 if (fetched.isEmpty()) {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
                         badgeText = "Error",
-                        statusDetail = "El addon no devolvió streams para $imdbId.",
+                        statusDetail = "El addon no devolvió streams para $tmdbId.",
                         isPlayEnabled = false
                     )
                 } else {
@@ -170,7 +170,7 @@ class OverlayActivity : FragmentActivity() {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.READY,
                         badgeText = "Ready",
-                        statusDetail = "${mapped.size} fuentes listas para $imdbId",
+                        statusDetail = "${mapped.size} fuentes listas para $tmdbId",
                         sources = mapped,
                         selectedSourceId = mapped.first().id,
                         isPlayEnabled = true
