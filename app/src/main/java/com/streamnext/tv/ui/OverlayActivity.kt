@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
+import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SingleAddonResolver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -182,8 +183,10 @@ class OverlayActivity : FragmentActivity() {
                 statusDetail = "Consultando addon para $imdbId ($mediaType)..."
             )
 
-            val result = resolver.fetchStreams(imdbId = imdbId, mediaType = mediaType)
-            result.onSuccess { fetched ->
+            val result: Result<List<AddonStream>> =
+                resolver.fetchStreams(imdbId = imdbId, mediaType = mediaType)
+
+            result.onSuccess { fetched: List<AddonStream> ->
                 if (fetched.isEmpty()) {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
@@ -192,9 +195,9 @@ class OverlayActivity : FragmentActivity() {
                         isPlayEnabled = false
                     )
                 } else {
-                    val mapped = fetched.mapIndexed { index, item ->
+                    val mapped: List<StreamSourceItem> = fetched.mapIndexed { index: Int, item: AddonStream ->
                         StreamSourceItem(
-                            id = "stream-$index",
+                            id = item.id.ifBlank { "stream-$index" },
                             sourceName = "Addon Único",
                             releaseTitle = item.title,
                             quality = item.quality,
@@ -212,7 +215,7 @@ class OverlayActivity : FragmentActivity() {
                         isPlayEnabled = true
                     )
                 }
-            }.onFailure { error ->
+            }.onFailure { error: Throwable ->
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
                     badgeText = "Error",
