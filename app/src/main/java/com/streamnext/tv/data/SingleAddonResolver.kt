@@ -13,19 +13,33 @@ class SingleAddonResolver(
 ) {
 
     fun extractTmdbId(rawInput: String): String? {
+        fun extractTmdbId(rawInput: String): String? {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return null
 
-        // Soporta formatos serie/episodio (ej. 12345:1:2 o tmdb:12345:1:2)
-        val episodeMatch = Regex("""((?:tmdb:)?\d+:\d+:\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
-        if (episodeMatch != null) {
-            return episodeMatch.groupValues[1].removePrefix("tmdb:").removePrefix("TMDB:")
+        // 1. Formato serie/episodio: tmdb:1399:1:1 o 1399:1:1 o /tv/1399/season/1/episode/1
+        val episodeColonMatch = Regex("""(?:tmdb:)?(\d+:\d+:\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (episodeColonMatch != null) return episodeColonMatch.groupValues[1]
+
+        val tvEpisodePathMatch = Regex("""/(?:tv|series)/(\d+)/season/(\d+)/episode/(\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (tvEpisodePathMatch != null) {
+            val (showId, season, ep) = tvEpisodePathMatch.destructured
+            return "$showId:$season:$ep"
         }
 
-        val tmdbMatch = Regex("""tmdb[:/](\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
-        if (tmdbMatch != null) return tmdbMatch.groupValues[1]
+        // 2. Parámetros en URL o URI: tmdb_id=12345, tmdbId=12345 o tmdb:12345 / tmdb/12345
+        val paramMatch = Regex("""(?:tmdb_?id|id)[=:](\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (paramMatch != null) return paramMatch.groupValues[1]
 
-        val numericMatch = Regex("""\b(\d{2,8})\b""").find(trimmed)
+        val tmdbPrefixMatch = Regex("""tmdb[:/](\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (tmdbPrefixMatch != null) return tmdbPrefixMatch.groupValues[1]
+
+        // 3. Rutas web típicas: /movie/27205 o /tv/1399
+        val pathMatch = Regex("""/(?:movie|tv|series)/(\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (pathMatch != null) return pathMatch.groupValues[1]
+
+        // 4. Número suelto (1 a 9 dígitos) si el intent pasa directamente el ID
+        val numericMatch = Regex("""\b(\d{1,9})\b""").find(trimmed)
         return numericMatch?.groupValues?.get(1)
     }
 
