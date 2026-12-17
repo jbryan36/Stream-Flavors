@@ -136,35 +136,37 @@ class OverlayActivity : FragmentActivity() {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
                 badgeText = "Cargando",
-                statusDetail = "Extrayendo TMDb ID...",
+                statusDetail = "Resolviendo título / ID con TMDb...",
                 isPlayEnabled = false
             )
 
-            val tmdbId = resolver.extractTmdbId(rawInput)
-            if (tmdbId == null) {
+            val resolvedResult: Result<ResolvedTitle> = resolver.resolveFromTitleOrId(rawInput)
+            val resolved = resolvedResult.getOrElse { error: Throwable ->
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
                     badgeText = "Error",
-                    statusDetail = "No se encontró un ID de TMDb válido en el enlace.",
+                    statusDetail = error.message ?: "No se pudo resolver el contenido en TMDb.",
                     isPlayEnabled = false
                 )
                 return@launch
             }
 
-            val mediaType = if (tmdbId.contains(":")) "series" else "movie"
             _uiState.value = _uiState.value.copy(
-                statusDetail = "Consultando addon para $tmdbId ($mediaType)..."
+                statusDetail = "Consultando addon para ${resolved.tmdbId} (${resolved.mediaType})..."
             )
 
-            val result: Result<List<AddonStream>> =
-                resolver.fetchStreams(tmdbId = tmdbId, mediaType = mediaType)
+            val result: Result<List<AddonStream>> = resolver.fetchStreams(
+                tmdbId = resolved.tmdbId,
+                mediaType = resolved.mediaType,
+                imdbId = resolved.imdbId
+            )
 
             result.onSuccess { fetched: List<AddonStream> ->
                 if (fetched.isEmpty()) {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
                         badgeText = "Error",
-                        statusDetail = "El addon no devolvió streams para $tmdbId.",
+                        statusDetail = "El addon no devolvió streams para ${resolved.tmdbId}.",
                         isPlayEnabled = false
                     )
                 } else {
@@ -175,14 +177,14 @@ class OverlayActivity : FragmentActivity() {
                             releaseTitle = item.title,
                             quality = item.quality,
                             sizeLabel = "Stream",
-                            audioLabel = mediaType.uppercase(),
+                            audioLabel = resolved.mediaType.uppercase(),
                             streamUrl = item.url
                         )
                     }
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.READY,
                         badgeText = "Ready",
-                        statusDetail = "${mapped.size} fuentes listas para $tmdbId",
+                        statusDetail = "${mapped.size} fuentes listas para ${resolved.title.ifBlank { resolved.tmdbId }}",
                         sources = mapped,
                         selectedSourceId = mapped.first().id,
                         isPlayEnabled = true
@@ -198,4 +200,3 @@ class OverlayActivity : FragmentActivity() {
             }
         }
     }
-}
