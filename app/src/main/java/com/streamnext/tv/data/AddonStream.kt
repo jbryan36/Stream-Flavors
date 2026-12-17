@@ -1,0 +1,8 @@
+package com.streamnext.tv.data
+
+data class AddonStream(
+    val id: String,
+    val title: String,
+    val quality: String = "HD",
+    val url: String
+)
