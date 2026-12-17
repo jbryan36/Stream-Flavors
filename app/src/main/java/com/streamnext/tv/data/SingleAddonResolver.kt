@@ -6,6 +6,110 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+
+data class ResolvedTitle(
+    val tmdbId: String,
+    val imdbId: String?,
+    val mediaType: String, // "movie" o "series"
+    val title: String = "",
+    val year: String = ""
+)
+
+private data class TmdbCandidate(
+    val title: String,
+    val year: String,
+    val mediaType: String, // "movie" o "tv"
+    val tmdbId: Long,
+    val popularity: Double
+)
+
+private object MatchCache {
+    private const val TTL_MS = 24 * 60 * 60 * 1000L
+    private const val MAX_ENTRIES = 32
+
+    private data class Entry(val match: ResolvedTitle, val storedAt: Long)
+
+    private val cache = LinkedHashMap<String, Entry>(MAX_ENTRIES, 0.75f, true)
+
+    @Synchronized
+    fun get(title: String): ResolvedTitle? {
+        val key = TitleMatcher.normalizedTitle(title)
+        if (key.isEmpty()) return null
+        val entry = cache[key] ?: return null
+        if (System.currentTimeMillis() - entry.storedAt > TTL_MS) {
+            cache.remove(key)
+            return null
+        }
+        return entry.match
+    }
+
+    @Synchronized
+    fun put(title: String, match: ResolvedTitle) {
+        val key = TitleMatcher.normalizedTitle(title)
+        if (key.isEmpty()) return
+        cache[key] = Entry(match, System.currentTimeMillis())
+        while (cache.size > MAX_ENTRIES) {
+            val eldest = cache.keys.firstOrNull() ?: break
+            cache.remove(eldest)
+        }
+    }
+}
+
+private object TitleMatcher {
+    private val YEAR_REGEX = Regex("""(?<!\d)((?:19|20)\d{2})(?!\d)""")
+
+    fun cleanTitle(raw: String): String =
+        raw.replace('\n', ' ')
+            .replace('\r', ' ')
+            .replace(Regex("""\[[^]]*]"""), " ")
+            .replace(Regex("""\((?:19|20)\d{2}\)"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
+    fun extractYear(raw: String): String = YEAR_REGEX.find(raw)?.groupValues?.get(1).orEmpty()
+
+    fun normalizedTitle(raw: String): String =
+        cleanTitle(raw)
+            .lowercase(Locale.US)
+            .replace(Regex("""[^a-z0-9]+"""), " ")
+            .trim()
+
+    fun chooseBest(rawQuery: String, candidates: List<TmdbCandidate>): TmdbCandidate? {
+        val usable = candidates.filter {
+            (it.mediaType == "movie" || it.mediaType == "tv") &&
+                normalizedTitle(it.title).isNotEmpty() &&
+                it.tmdbId > 0
+        }
+        if (usable.isEmpty()) return null
+
+        val queryYear = extractYear(rawQuery)
+        val queryTitle = cleanTitle(rawQuery)
+        return usable.maxByOrNull { score(queryTitle, queryYear, it) }
+    }
+
+    private fun score(queryTitle: String, queryYear: String, candidate: TmdbCandidate): Int {
+        val query = normalizedTitle(queryTitle)
+        val title = normalizedTitle(candidate.title)
+        if (query.isEmpty() || title.isEmpty()) return Int.MIN_VALUE
+
+        var result = when {
+            query == title -> 1000
+            title.contains(query) || query.contains(title) -> 650
+            else -> 250 * tokenOverlap(query, title)
+        }
+        if (queryYear.isNotEmpty() && queryYear == candidate.year) result += 220
+        if (candidate.popularity > 0) result += minOf(50, candidate.popularity.toInt())
+        return result
+    }
+
+    private fun tokenOverlap(a: String, b: String): Int {
+        val left = a.split(" ").toSet()
+        return b.split(" ").count { it.length > 1 && it in left }
+    }
+}
 
 class SingleAddonResolver(
     private val addonBaseUrl: String,
@@ -38,7 +142,102 @@ class SingleAddonResolver(
         return numericMatch?.groupValues?.get(1)
     }
 
-    suspend fun fetchStreams(tmdbId: String, mediaType: String): Result<List<AddonStream>> =
+    suspend fun resolveFromTitleOrId(rawInput: String): Result<ResolvedTitle> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val clean = rawInput.trim()
+                val existingId = extractTmdbId(clean)
+                if (existingId != null) {
+                    val mediaType = if (existingId.contains(":")) "series" else "movie"
+                    val baseId = existingId.substringBefore(":")
+                    val imdbId = if (tmdbKey.isNotBlank()) {
+                        fetchImdbId(baseId, if (mediaType == "series") "tv" else "movie")
+                    } else null
+                    return@runCatching ResolvedTitle(existingId, imdbId, mediaType)
+                }
+
+                // Revisa caché LRU antes de ir a la red
+                MatchCache.get(clean)?.let { return@runCatching it }
+
+                if (tmdbKey.length < 10) {
+                    error("Falta configurar una TMDb API Key válida en YT-WatchNext")
+                }
+
+                val queryTitle = TitleMatcher.cleanTitle(clean)
+                if (queryTitle.isEmpty()) {
+                    error("Título vacío al consultar TMDb")
+                }
+
+                val encodedQuery = URLEncoder.encode(queryTitle, StandardCharsets.UTF_8.name())
+                val encodedKey = URLEncoder.encode(tmdbKey.trim(), StandardCharsets.UTF_8.name())
+                val searchBody = httpGet(
+                    "https://api.themoviedb.org/3/search/multi?api_key=$encodedKey&query=$encodedQuery&include_adult=false"
+                )
+                val results = JSONObject(searchBody).optJSONArray("results")
+                    ?: error("TMDb no devolvió resultados para \"$queryTitle\"")
+
+                val candidates = mutableListOf<TmdbCandidate>()
+                for (i in 0 until results.length()) {
+                    val item = results.optJSONObject(i) ?: continue
+                    val mType = item.optString("media_type", "")
+                    if (mType != "movie" && mType != "tv") continue
+
+                    val titleKey = if (mType == "movie") "title" else "name"
+                    val dateKey = if (mType == "movie") "release_date" else "first_air_date"
+                    val title = item.optString(titleKey, "").trim()
+                    val id = item.optLong("id", -1L)
+                    if (title.isNotEmpty() && id > 0) {
+                        val date = item.optString(dateKey, "")
+                        val year = if (date.length >= 4) date.substring(0, 4) else ""
+                        candidates.add(
+                            TmdbCandidate(
+                                title = title,
+                                year = year,
+                                mediaType = mType,
+                                tmdbId = id,
+                                popularity = item.optDouble("popularity", 0.0)
+                            )
+                        )
+                    }
+                }
+
+                val selected = TitleMatcher.chooseBest(clean, candidates)
+                    ?: error("No se encontró película o serie en TMDb para \"$queryTitle\"")
+
+                val imdbId = fetchImdbId(selected.tmdbId.toString(), selected.mediaType)
+                val streamMediaType = if (selected.mediaType == "tv") "series" else "movie"
+                val finalId = if (streamMediaType == "series") "${selected.tmdbId}:1:1" else selected.tmdbId.toString()
+
+                val resolved = ResolvedTitle(
+                    tmdbId = finalId,
+                    imdbId = imdbId,
+                    mediaType = streamMediaType,
+                    title = selected.title,
+                    year = selected.year
+                )
+                MatchCache.put(clean, resolved)
+                resolved
+            }
+        }
+
+    private fun fetchImdbId(tmdbNumericId: String, tmdbMediaType: String): String? {
+        return try {
+            val encodedKey = URLEncoder.encode(tmdbKey.trim(), StandardCharsets.UTF_8.name())
+            val body = httpGet(
+                "https://api.themoviedb.org/3/$tmdbMediaType/$tmdbNumericId/external_ids?api_key=$encodedKey"
+            )
+            val imdb = JSONObject(body).optString("imdb_id", "").trim()
+            if (imdb.matches(Regex("""tt\d+"""))) imdb else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun fetchStreams(
+        tmdbId: String,
+        mediaType: String,
+        imdbId: String? = null
+    ): Result<List<AddonStream>> =
         withContext(Dispatchers.IO) {
             runCatching {
                 if (addonBaseUrl.isBlank() || addonBaseUrl.contains("ejemplo.local")) {
@@ -50,14 +249,23 @@ class SingleAddonResolver(
                     .removeSuffix("/manifest.json")
 
                 val normalizedId = tmdbId.trim()
+                val episodeSuffix = if (normalizedId.contains(":")) {
+                    ":" + normalizedId.substringAfter(":")
+                } else {
+                    ""
+                }
+
                 val candidates = buildList {
+                    if (!imdbId.isNullOrBlank()) {
+                        add("$imdbId$episodeSuffix")
+                    }
                     if (!normalizedId.startsWith("tmdb:", ignoreCase = true) &&
                         !normalizedId.startsWith("tt", ignoreCase = true)
                     ) {
                         add("tmdb:$normalizedId")
                     }
                     add(normalizedId)
-                }
+                }.distinct()
 
                 var lastError = ""
                 for (candidateId in candidates) {
@@ -84,6 +292,24 @@ class SingleAddonResolver(
                 error(lastError.ifBlank { "No se encontraron streams en el addon" })
             }
         }
+
+    private fun httpGet(address: String): String {
+        val connection = (URL(address).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 5000
+            readTimeout = 10000
+            setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                error("TMDb HTTP $code")
+            }
+            connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private fun parseStreamsJson(rawJson: String): List<AddonStream> {
         val root = JSONObject(rawJson)
