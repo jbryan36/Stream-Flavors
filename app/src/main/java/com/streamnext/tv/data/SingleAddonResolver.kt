@@ -9,38 +9,41 @@ import java.net.URL
 
 class SingleAddonResolver(
     private val addonBaseUrl: String,
-    private val imdbKey: String = ""
+    private val tmdbKey: String = ""
 ) {
 
-    fun extractImdbId(rawInput: String): String? {
+    fun extractTmdbId(rawInput: String): String? {
         val trimmed = rawInput.trim()
         if (trimmed.isEmpty()) return null
 
-        // Soporta formatos como tt15239678 o tt15239678:1:2 dentro de una URL o texto
-        val episodeMatch = Regex("""(tt\d{6,9}:\d+:\d+)""").find(trimmed)
+        // Soporta formatos serie/episodio (ej. 12345:1:2 o tmdb:12345:1:2)
+        val episodeMatch = Regex("""((?:tmdb:)?\d+:\d+:\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
         if (episodeMatch != null) {
-            return episodeMatch.groupValues[1]
+            return episodeMatch.groupValues[1].removePrefix("tmdb:").removePrefix("TMDB:")
         }
 
-        val movieMatch = Regex("""(tt\d{6,9})""").find(trimmed)
-        return movieMatch?.groupValues?.get(1)
+        val tmdbMatch = Regex("""tmdb[:/](\d+)""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (tmdbMatch != null) return tmdbMatch.groupValues[1]
+
+        val numericMatch = Regex("""\b(\d{2,8})\b""").find(trimmed)
+        return numericMatch?.groupValues?.get(1)
     }
 
-    suspend fun fetchStreams(imdbId: String, mediaType: String): Result<List<AddonStream>> =
+    suspend fun fetchStreams(tmdbId: String, mediaType: String): Result<List<AddonStream>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val cleanBase = addonBaseUrl.trimEnd('/')
-                val endpoint = "$cleanBase/stream/$mediaType/$imdbId.json"
-                val url = URL(endpoint)
+                if (addonBaseUrl.isBlank() || addonBaseUrl.contains("ejemplo.local")) {
+                    error("Configura primero la URL del addon en YT-watchnext")
+                }
 
-                val connection = (url.openConnection() as HttpURLConnection).apply {
+                val cleanBase = addonBaseUrl.trimEnd('/')
+                val queryParam = if (tmdbKey.isNotBlank()) "?api_key=$tmdbKey" else ""
+                val endpoint = "$cleanBase/stream/$mediaType/$tmdbId.json$queryParam"
+                val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = 8000
                     readTimeout = 8000
                     setRequestProperty("Accept", "application/json")
-                    if (imdbKey.isNotBlank()) {
-                        setRequestProperty("X-Imdb-Key", imdbKey)
-                    }
                 }
 
                 try {
@@ -48,7 +51,6 @@ class SingleAddonResolver(
                     if (code !in 200..299) {
                         error("HTTP $code al consultar el addon")
                     }
-
                     val body = connection.inputStream.bufferedReader().use { it.readText() }
                     parseStreamsJson(body)
                 } finally {
@@ -92,7 +94,6 @@ class SingleAddonResolver(
                 )
             )
         }
-
         return result
     }
 }
