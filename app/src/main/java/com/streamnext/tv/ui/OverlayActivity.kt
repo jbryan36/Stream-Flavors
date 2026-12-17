@@ -10,12 +10,23 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
-import kotlinx.coroutines.delay
+import com.streamnext.tv.data.SingleAddonResolver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 class OverlayActivity : FragmentActivity() {
+
+    // Configuración temporal aislada (luego vendrá del ContentProvider de YT-WatchNext)
+    private val tempImdbKey = "TEMP_IMDB_KEY"
+    private val tempAddonUrl = "https://addon-unico-ejemplo.local"
+
+    private val resolver by lazy {
+        SingleAddonResolver(
+            addonBaseUrl = tempAddonUrl,
+            imdbKey = tempImdbKey
+        )
+    }
 
     private val _uiState = MutableStateFlow(StreamUiState())
     val uiState: StateFlow<StreamUiState> = _uiState
@@ -53,14 +64,17 @@ class OverlayActivity : FragmentActivity() {
             if (current.isPlayEnabled && chosen != null) {
                 Toast.makeText(
                     this,
-                    "Listo para Media3: ${chosen.releaseTitle}",
+                    "Reproducir en Media3: ${chosen.streamUrl}",
                     Toast.LENGTH_SHORT
                 ).show()
             }
         }
 
         observeState()
-        loadMockSidebarPreview()
+
+        // Si abres la Activity sin Intent real en pruebas, puedes pasar un ID de prueba como "tt15239678"
+        val rawInput = intent?.dataString.orEmpty().ifBlank { "tt15239678" }
+        resolveAndLoadStreams(rawInput)
     }
 
     private fun observeState() {
@@ -103,46 +117,69 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
-    private fun loadMockSidebarPreview() {
+    private fun resolveAndLoadStreams(rawInput: String) {
         lifecycleScope.launch {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
                 badgeText = "Cargando",
-                statusDetail = "Buscando fuentes en el addon único...",
+                statusDetail = "Extrayendo IMDb ID...",
                 isPlayEnabled = false
             )
 
-            delay(800)
-
-            val previewSources = listOf(
-                StreamSourceItem(
-                    id = "src-1",
-                    sourceName = "Addon Único",
-                    releaseTitle = "Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1",
-                    quality = "4K HDR",
-                    sizeLabel = "14.2 GB",
-                    audioLabel = "Latino / Dual",
-                    streamUrl = "https://example.com/dune-4k.mp4"
-                ),
-                StreamSourceItem(
-                    id = "src-2",
-                    sourceName = "Addon Único",
-                    releaseTitle = "Dune.Part.Two.2024.1080p.BluRay.x264",
-                    quality = "1080p",
-                    sizeLabel = "4.1 GB",
-                    audioLabel = "Castellano",
-                    streamUrl = "https://example.com/dune-1080p.mp4"
+            val imdbId = resolver.extractImdbId(rawInput)
+            if (imdbId == null) {
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "Error",
+                    statusDetail = "No se encontró un IMDb ID válido en el enlace.",
+                    isPlayEnabled = false
                 )
+                return@launch
+            }
+
+            val mediaType = if (imdbId.contains(":")) "series" else "movie"
+            _uiState.value = _uiState.value.copy(
+                statusDetail = "Consultando addon para $imdbId ($mediaType)..."
             )
 
-            _uiState.value = StreamUiState(
-                badgeType = StatusBadgeType.READY,
-                badgeText = "Ready",
-                statusDetail = "2 fuentes listas · Pulsa PLAY para iniciar",
-                sources = previewSources,
-                selectedSourceId = previewSources.first().id,
-                isPlayEnabled = true
-            )
+            val result = resolver.fetchStreams(imdbId = imdbId, mediaType = mediaType)
+            result.onSuccess { fetched ->
+                if (fetched.isEmpty()) {
+                    _uiState.value = StreamUiState(
+                        badgeType = StatusBadgeType.ERROR,
+                        badgeText = "Error",
+                        statusDetail = "El addon no devolvió streams para $imdbId.",
+                        isPlayEnabled = false
+                    )
+                } else {
+                    val mapped = fetched.mapIndexed { index, item ->
+                        StreamSourceItem(
+                            id = "stream-$index",
+                            sourceName = "Addon Único",
+                            releaseTitle = item.title,
+                            quality = item.quality,
+                            sizeLabel = "Stream",
+                            audioLabel = mediaType.uppercase(),
+                            streamUrl = item.url
+                        )
+                    }
+                    _uiState.value = StreamUiState(
+                        badgeType = StatusBadgeType.READY,
+                        badgeText = "Ready",
+                        statusDetail = "${mapped.size} fuentes listas para $imdbId",
+                        sources = mapped,
+                        selectedSourceId = mapped.first().id,
+                        isPlayEnabled = true
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "Error",
+                    statusDetail = error.message ?: "Error al consultar el addon.",
+                    isPlayEnabled = false
+                )
+            }
         }
     }
 }
