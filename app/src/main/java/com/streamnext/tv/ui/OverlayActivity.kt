@@ -78,8 +78,6 @@ class OverlayActivity : FragmentActivity() {
         ?.joinToString(", ") { key -> "$key=${intent?.extras?.get(key)}" }
         .orEmpty()
 
-        val rawInput = dataStr.ifBlank { extrasStr }
-
         observeState()
 
         // Si abres la Activity sin Intent real en pruebas, usa un ID de TMDb de prueba (ej. "27205")
