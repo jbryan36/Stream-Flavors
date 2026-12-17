@@ -131,7 +131,7 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
-    private fun resolveAndLoadStreams(rawInput: String) {
+        private fun resolveAndLoadStreams(rawInput: String) {
         lifecycleScope.launch {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
@@ -141,7 +141,7 @@ class OverlayActivity : FragmentActivity() {
             )
 
             val resolvedResult: Result<ResolvedTitle> = resolver.resolveFromTitleOrId(rawInput)
-            val resolved = resolvedResult.getOrElse { error: Throwable ->
+            resolvedResult.onFailure { error: Throwable ->
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
                     badgeText = "Error",
@@ -150,6 +150,8 @@ class OverlayActivity : FragmentActivity() {
                 )
                 return@launch
             }
+
+            val resolved: ResolvedTitle = resolvedResult.getOrThrow()
 
             _uiState.value = _uiState.value.copy(
                 statusDetail = "Consultando addon para ${resolved.tmdbId} (${resolved.mediaType})..."
