@@ -26,6 +26,46 @@ class OverlayActivity : FragmentActivity() {
             addonBaseUrl = tempAddonUrl,
             imdbKey = tempImdbKey
         )
+        val result: Result<List<com.streamnext.tv.data.AddonStream>> =
+                resolver.fetchStreams(imdbId = imdbId, mediaType = mediaType)
+
+            result.onSuccess { fetched ->
+                if (fetched.isEmpty()) {
+                    _uiState.value = StreamUiState(
+                        badgeType = StatusBadgeType.ERROR,
+                        badgeText = "Error",
+                        statusDetail = "El addon no devolvió streams para $imdbId.",
+                        isPlayEnabled = false
+                    )
+                } else {
+                    val mapped = fetched.mapIndexed { index, item ->
+                        StreamSourceItem(
+                            id = item.id.ifBlank { "stream-$index" },
+                            sourceName = "Addon Único",
+                            releaseTitle = item.title,
+                            quality = item.quality,
+                            sizeLabel = "Stream",
+                            audioLabel = mediaType.uppercase(),
+                            streamUrl = item.url
+                        )
+                    }
+                    _uiState.value = StreamUiState(
+                        badgeType = StatusBadgeType.READY,
+                        badgeText = "Ready",
+                        statusDetail = "${mapped.size} fuentes listas para $imdbId",
+                        sources = mapped,
+                        selectedSourceId = mapped.first().id,
+                        isPlayEnabled = true
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "Error",
+                    statusDetail = error.message ?: "Error al consultar el addon.",
+                    isPlayEnabled = false
+                )
+            }
     }
 
     private val _uiState = MutableStateFlow(StreamUiState())
