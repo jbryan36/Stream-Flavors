@@ -20,9 +20,15 @@ jobs:
         with:
           java-version: "17"
           distribution: "temurin"
-
-      - name: Setup Android SDK
+     
+     - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          build-platform-tools-version: "35.0.0"
+          packages: |
+            platforms;android-35
+            build-tools;35.0.0
+
 
       - name: Install Gradle CLI and generate wrapper if missing
         uses: gradle/actions/setup-gradle@v4
