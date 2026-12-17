@@ -24,9 +24,14 @@ class OverlayActivity : FragmentActivity() {
     private val tempAddonUrl = "https://addon-unico-ejemplo.local"
 
     private val resolver by lazy {
+    val config = WatchNextConfigReader.readConfig(
+        context = this,
+        fallbackImdbKey = tempImdbKey,
+        fallbackAddonUrl = tempAddonUrl
+        )
         SingleAddonResolver(
-            addonBaseUrl = tempAddonUrl,
-            imdbKey = tempImdbKey
+            addonBaseUrl = config.addonUrl,
+            imdbKey = config.imdbKey
         )
     }
 
