@@ -13,6 +13,7 @@ import com.streamnext.tv.R
 import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.WatchNextConfigReader
+import com.streamnext.tv.data.ResolvedTitle
 import com.streamnext.tv.player.PlayerActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -131,7 +132,7 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
-        private fun resolveAndLoadStreams(rawInput: String) {
+    private fun resolveAndLoadStreams(rawInput: String) {
         lifecycleScope.launch {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
@@ -140,30 +141,31 @@ class OverlayActivity : FragmentActivity() {
                 isPlayEnabled = false
             )
 
-            val resolvedResult: Result<ResolvedTitle> = resolver.resolveFromTitleOrId(rawInput)
-            resolvedResult.onFailure { error: Throwable ->
+            val resolvedResult = resolver.resolveFromTitleOrId(rawInput)
+            if (resolvedResult.isFailure) {
+                val err = resolvedResult.exceptionOrNull()
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
                     badgeText = "Error",
-                    statusDetail = error.message ?: "No se pudo resolver el contenido en TMDb.",
+                    statusDetail = err?.message ?: "No se pudo resolver el contenido en TMDb.",
                     isPlayEnabled = false
                 )
                 return@launch
             }
 
-            val resolved: ResolvedTitle = resolvedResult.getOrThrow()
+            val resolved: ResolvedTitle = resolvedResult.getOrNull() ?: return@launch
 
             _uiState.value = _uiState.value.copy(
                 statusDetail = "Consultando addon para ${resolved.tmdbId} (${resolved.mediaType})..."
             )
 
-            val result: Result<List<AddonStream>> = resolver.fetchStreams(
+            val result = resolver.fetchStreams(
                 tmdbId = resolved.tmdbId,
                 mediaType = resolved.mediaType,
                 imdbId = resolved.imdbId
             )
 
-            result.onSuccess { fetched: List<AddonStream> ->
+            result.onSuccess { fetched ->
                 if (fetched.isEmpty()) {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
@@ -172,7 +174,7 @@ class OverlayActivity : FragmentActivity() {
                         isPlayEnabled = false
                     )
                 } else {
-                    val mapped: List<StreamSourceItem> = fetched.mapIndexed { index: Int, item: AddonStream ->
+                    val mapped = fetched.mapIndexed { index, item ->
                         StreamSourceItem(
                             id = item.id.ifBlank { "stream-$index" },
                             sourceName = "Addon Único",
@@ -192,7 +194,7 @@ class OverlayActivity : FragmentActivity() {
                         isPlayEnabled = true
                     )
                 }
-            }.onFailure { error: Throwable ->
+            }.onFailure { error ->
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
                     badgeText = "Error",
