@@ -132,6 +132,37 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
+private fun extractTitleOrUrl(intent: Intent): String {
+    val extras = intent.extras
+    if (extras != null) {
+        // 1. Claves estándar donde Google TV / Android TV suelen mandar el título
+        val titleKeys = listOf(
+            Intent.EXTRA_TITLE,
+            Intent.EXTRA_SUBJECT,
+            Intent.EXTRA_TEXT,
+            "title",
+            "name",
+            "media_title",
+            "android.media.metadata.TITLE"
+        )
+        for (key in titleKeys) {
+            val value = extras.getString(key)?.trim()
+            if (!value.isNullOrEmpty() && !value.startsWith("http", ignoreCase = true)) {
+                return value
+            }
+        }
+
+        // 2. Fallback: si el título viene en otra clave rara, imprímelas para verlas
+        for (key in extras.keySet()) {
+            val value = extras.get(key)?.toString()
+            android.util.Log.d("StreamNextIntent", "extra[$key] = $value")
+        }
+    }
+
+    // 3. Si no hubo título en extras, cae al enlace (dataString)
+    return intent.dataString?.trim().orEmpty()
+}
+
     private fun resolveAndLoadStreams(rawInput: String) {
         lifecycleScope.launch {
             _uiState.value = StreamUiState(
