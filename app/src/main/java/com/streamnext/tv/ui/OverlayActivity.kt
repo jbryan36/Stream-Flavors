@@ -88,7 +88,7 @@ class OverlayActivity : FragmentActivity() {
         observeState()
 
         // Si abres la Activity sin Intent real en pruebas, usa un ID de TMDb de prueba (ej. "27205")
-        val rawInput = intent?.dataString.orEmpty().ifBlank { "27205" }
+        val rawInput = intent?.let { extractTitleOrUrl(it) }.orEmpty().ifBlank { "27205" }
         resolveAndLoadStreams(rawInput)
     }
 
