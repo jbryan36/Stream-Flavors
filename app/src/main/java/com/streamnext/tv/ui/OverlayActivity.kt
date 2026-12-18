@@ -163,17 +163,6 @@ private fun extractTitleOrUrl(intent: Intent): String {
     // 3. Si no hubo título en extras, cae al enlace (dataString)
     return intent.dataString?.trim().orEmpty()
 }
-
-    // Devuelve el texto a buscar, o un mensaje de error si el ID de Amazon no está en la tabla
-private fun resolveAmazonInput(rawInput: String): Pair<String?, String?> {
-    val asin = AmazonTitleTable.asinOf(rawInput) ?: return rawInput to null
-    val title = AmazonTitleTable.titleFor(rawInput)
-    return if (title != null) {
-        title to null
-    } else {
-        null to "El ID $asin no está en la tabla. Añádelo en AmazonTitleTable."
-    }
-}
     
     private fun resolveAndLoadStreams(rawInput: String) {
         lifecycleScope.launch {
