@@ -201,7 +201,7 @@ private fun resolveAmazonInput(rawInput: String): Pair<String?, String?> {
               _uiState.value = _uiState.value.copy(
                 badgeType = StatusBadgeType.ERROR,
                 badgeText = "Error",
-                7statusDetail = errorMessage ?: "Entrada vacía"
+                statusDetail = errorMessage ?: "Entrada vacía"
               )
               return
            }
