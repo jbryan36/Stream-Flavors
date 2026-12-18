@@ -176,13 +176,15 @@ private fun resolveAmazonInput(rawInput: String): Pair<String?, String?> {
 }
     
     private fun resolveAndLoadStreams(rawInput: String) {
-        lifecycleScope.launch {
-            _uiState.value = StreamUiState(
-                badgeType = StatusBadgeType.LOADING,
-                badgeText = "Cargando",
-                statusDetail = "Resolviendo título / ID con TMDb...",
-                isPlayEnabled = false
+        val (query, errorMessage) = resolveAmazonInput(rawInput)
+        if (query == null) {
+            _uiState.value = _uiState.value.copy(
+                badgeType = StatusBadgeType.ERROR,
+                badgeText = "Error",
+                statusDetail = errorMessage ?: "Entrada vacía"
             )
+            return
+        }
 
             val resolvedResult = resolver.resolveFromTitleOrId(rawInput)
             if (resolvedResult.isFailure) {
@@ -195,16 +197,6 @@ private fun resolveAmazonInput(rawInput: String): Pair<String?, String?> {
                 )
                 return@launch
             }
-
-            val (query, errorMessage) = resolveAmazonInput(rawInput)
-            if (query == null) {
-              _uiState.value = _uiState.value.copy(
-                badgeType = StatusBadgeType.ERROR,
-                badgeText = "Error",
-                statusDetail = errorMessage ?: "Entrada vacía"
-              )
-              return
-           }
 
             val resolved: ResolvedTitle = resolvedResult.getOrNull() ?: return@launch
 
