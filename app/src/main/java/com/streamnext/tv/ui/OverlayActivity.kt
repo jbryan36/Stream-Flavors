@@ -183,9 +183,7 @@ private fun resolveAmazonInput(rawInput: String): Pair<String?, String?> {
                 badgeText = "Error",
                 statusDetail = errorMessage ?: "Entrada vacía"
             )
-            return
-        }
-
+            
             val resolvedResult = resolver.resolveFromTitleOrId(rawInput)
             if (resolvedResult.isFailure) {
                 val err = resolvedResult.exceptionOrNull()
