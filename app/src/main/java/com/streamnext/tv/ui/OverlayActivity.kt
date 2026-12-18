@@ -185,6 +185,42 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
+    private suspend fun resolveTitleWithCompanionFlow(intent: Intent?): String? {
+        val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
+        if (fromExtras.isNotBlank()) return fromExtras
+
+        val dataStr = intent?.dataString.orEmpty()
+        val isOpaqueUrl = dataStr.contains("watch.amazon.", ignoreCase = true) ||
+            dataStr.contains("netflix.com/", ignoreCase = true)
+
+        // Si no es URL opaca y trae ID/texto directo, úsalo sin esperar a Companion
+        if (!isOpaqueUrl && dataStr.isNotBlank()) return dataStr.trim()
+
+        _uiState.value = StreamUiState(
+            badgeType = StatusBadgeType.LOADING,
+            badgeText = "Cargando",
+            statusDetail = "Esperando companeon",
+            isPlayEnabled = false
+        )
+
+        // Reintentos cortos (lee el ContentProvider cuando asienta la ventana)
+        val delaysMs = listOf(0L, 300L, 600L)
+        for (delay in delaysMs) {
+            if (delay > 0L) kotlinx.coroutines.delay(delay)
+            val hit = queryCompanionLatest()
+            if (hit != null && hit.title.isNotBlank()) {
+                _uiState.value = _uiState.value.copy(
+                    badgeType = StatusBadgeType.LOADING,
+                    badgeText = "Cargando",
+                    statusDetail = "Título encontrado: ${hit.title}"
+                )
+                return hit.title
+            }
+        }
+        return null
+    }
+
+
     private fun observeState() {
         lifecycleScope.launch {
             uiState.collect { state ->
