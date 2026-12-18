@@ -14,6 +14,7 @@ import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.WatchNextConfigReader
 import com.streamnext.tv.data.ResolvedTitle
+import com.streamnext.tv.data.AmazonTitleTable
 import com.streamnext.tv.player.PlayerActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
