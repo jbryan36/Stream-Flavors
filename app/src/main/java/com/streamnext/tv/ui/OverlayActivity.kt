@@ -14,7 +14,6 @@ import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.WatchNextConfigReader
 import com.streamnext.tv.data.ResolvedTitle
-import com.streamnext.tv.data.AmazonTitleTable
 import com.streamnext.tv.player.PlayerActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -93,6 +92,18 @@ class OverlayActivity : FragmentActivity() {
         resolveAndLoadStreams(rawInput)
     }
 
+    val asin = AmazonTitleTable.asinOf(rawInput)
+    val query = if (asin != null) {
+      AmazonTitleTable.titleFor(rawInput) ?: run {
+        _uiState.value = _uiState.value.copy(
+            badgeType = StatusBadgeType.ERROR,
+            badgeText = "Error",
+            statusDetail = "El ID $asin no está en la tabla. Añádelo en AmazonTitleTable."
+        )
+        return@launch
+    }
+} else rawInput
+
     private fun observeState() {
         lifecycleScope.launch {
             uiState.collect { state ->
@@ -163,7 +174,7 @@ private fun extractTitleOrUrl(intent: Intent): String {
     // 3. Si no hubo título en extras, cae al enlace (dataString)
     return intent.dataString?.trim().orEmpty()
 }
-    
+
     private fun resolveAndLoadStreams(rawInput: String) {
         lifecycleScope.launch {
             _uiState.value = StreamUiState(
@@ -184,18 +195,7 @@ private fun extractTitleOrUrl(intent: Intent): String {
                 )
                 return@launch
             }
-            
-            val resolvedResult = resolver.resolveFromTitleOrId(rawInput)
-            if (resolvedResult.isFailure) {
-                val err = resolvedResult.exceptionOrNull()
-                _uiState.value = StreamUiState(
-                    badgeType = StatusBadgeType.ERROR,
-                    badgeText = "Error",
-                    statusDetail = err?.message ?: "No se pudo resolver el contenido en TMDb.",
-                    isPlayEnabled = false
-                )
-                return@launch
-            }
+
             val resolved: ResolvedTitle = resolvedResult.getOrNull() ?: return@launch
 
             _uiState.value = _uiState.value.copy(
@@ -248,5 +248,3 @@ private fun extractTitleOrUrl(intent: Intent): String {
         }
     }
 }
-
-
