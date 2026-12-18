@@ -184,17 +184,8 @@ private fun resolveAmazonInput(rawInput: String): Pair<String?, String?> {
                 statusDetail = errorMessage ?: "Entrada vacía"
             )
             
-            val resolvedResult = resolver.resolveFromTitleOrId(rawInput)
-            if (resolvedResult.isFailure) {
-                val err = resolvedResult.exceptionOrNull()
-                _uiState.value = StreamUiState(
-                    badgeType = StatusBadgeType.ERROR,
-                    badgeText = "Error",
-                    statusDetail = err?.message ?: "No se pudo resolver el contenido en TMDb.",
-                    isPlayEnabled = false
-                )
                 return@launch
-            }
+        }
 
             val resolved: ResolvedTitle = resolvedResult.getOrNull() ?: return@launch
 
