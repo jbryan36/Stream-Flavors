@@ -10,6 +10,96 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 
+data class NormalizedQuery(
+    val explicitId: String? = null,
+    val searchQuery: String? = null,
+    val platformHint: String? = null,
+    val rawError: String? = null
+)
+
+private object InputNormalizer {
+    private val OPAQUE_SEGMENTS = setOf(
+        "watch", "dp", "gp", "video", "title", "detail", "Details",
+        "browse", "genre", "play", "player", "s", "en", "es", "es-419", "us"
+    )
+
+    fun normalize(rawInput: String): NormalizedQuery {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) {
+            return NormalizedQuery(rawError = "Entrada vacía")
+        }
+
+        val isUrl = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+
+        if (!isUrl) {
+            val cleaned = TitleMatcher.cleanTitle(trimmed)
+            return if (cleaned.isNotEmpty()) {
+                NormalizedQuery(searchQuery = cleaned)
+            } else {
+                NormalizedQuery(rawError = "Título vacío")
+            }
+        }
+
+        val uri = java.net.URI(trimmed)
+        val host = uri.host.orEmpty().lowercase()
+        val platform = when {
+            "amazon." in host || "primevideo." in host -> "prime"
+            "netflix." in host -> "netflix"
+            "disneyplus." in host -> "disney"
+            "max.com" in host || "hbomax." in host -> "max"
+            else -> host.removePrefix("www.")
+        }
+
+        val segments = uri.path.orEmpty()
+            .split('/')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        // 1. Buscar un candidato con palabras o guiones (ej. "dragon-ball-super-123")
+        val slugCandidate = segments.lastOrNull { seg ->
+            seg !in OPAQUE_SEGMENTS &&
+                !seg.matches(Regex("""^[A-Za-z0-9_-]{12,}$""")) && // evita IDs opacos largos
+                (seg.contains('-') || seg.contains('_') || seg.any { it.isLetter() })
+        }
+
+        if (slugCandidate != null) {
+            val titleFromSlug = slugCandidate
+                .replace(Regex("""[-_]+"""), " ")
+                .replace(Regex("""\b[a-z0-9]{8,}\b""", RegexOption.IGNORE_CASE), " ")
+                .let { TitleMatcher.cleanTitle(it) }
+
+            if (titleFromSlug.length >= 2) {
+                return NormalizedQuery(
+                    searchQuery = titleFromSlug,
+                    platformHint = platform
+                )
+            }
+        }
+
+        // 2. Revisar query params típicos (?q=, ?title=, ?search=)
+        val queryPairs = uri.rawQuery.orEmpty().split('&')
+        for (pair in queryPairs) {
+            val idx = pair.indexOf('=')
+            if (idx <= 0) continue
+            val key = pair.substring(0, idx).lowercase()
+            if (key in setOf("q", "query", "title", "search", "name")) {
+                val decoded = java.net.URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+                val cleaned = TitleMatcher.cleanTitle(decoded)
+                if (cleaned.isNotEmpty()) {
+                    return NormalizedQuery(searchQuery = cleaned, platformHint = platform)
+                }
+            }
+        }
+
+        return NormalizedQuery(
+            platformHint = platform,
+            rawError = "No se pudo extraer un título desde el enlace de $platform"
+        )
+    }
+}
+
+
 data class ResolvedTitle(
     val tmdbId: String,
     val imdbId: String?,
