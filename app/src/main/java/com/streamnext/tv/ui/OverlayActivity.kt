@@ -92,18 +92,6 @@ class OverlayActivity : FragmentActivity() {
         resolveAndLoadStreams(rawInput)
     }
 
-    val asin = AmazonTitleTable.asinOf(rawInput)
-    val query = if (asin != null) {
-      AmazonTitleTable.titleFor(rawInput) ?: run {
-        _uiState.value = _uiState.value.copy(
-            badgeType = StatusBadgeType.ERROR,
-            badgeText = "Error",
-            statusDetail = "El ID $asin no está en la tabla. Añádelo en AmazonTitleTable."
-        )
-        return@launch
-    }
-} else rawInput
-
     private fun observeState() {
         lifecycleScope.launch {
             uiState.collect { state ->
