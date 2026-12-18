@@ -262,6 +262,39 @@ class SingleAddonResolver(
         return numericMatch?.groupValues?.get(1)
     }
 
+private fun parseTmdbResults(results: JSONArray, endpointType: String): List<TmdbCandidate> {
+        val candidates = mutableListOf<TmdbCandidate>()
+        for (i in 0 until results.length()) {
+            val item = results.optJSONObject(i) ?: continue
+            val mType = when (endpointType) {
+                "movie" -> "movie"
+                "tv" -> "tv"
+                else -> item.optString("media_type", "")
+            }
+            if (mType != "movie" && mType != "tv") continue
+
+            val titleKey = if (mType == "movie") "title" else "name"
+            val dateKey = if (mType == "movie") "release_date" else "first_air_date"
+            val title = item.optString(titleKey, "").trim()
+            val id = item.optLong("id", -1L)
+            if (title.isNotEmpty() && id > 0) {
+                val date = item.optString(dateKey, "")
+                val year = if (date.length >= 4) date.substring(0, 4) else ""
+                candidates.add(
+                    TmdbCandidate(
+                        title = title,
+                        year = year,
+                        mediaType = mType,
+                        tmdbId = id,
+                        popularity = item.optDouble("popularity", 0.0)
+                    )
+                )
+            }
+        }
+        return candidates
+    }
+
+
 suspend fun resolveFromTitleOrId(rawInput: String): Result<ResolvedTitle> =
     withContext(Dispatchers.IO) {
         runCatching {
