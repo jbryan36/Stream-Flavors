@@ -102,19 +102,20 @@ class OverlayActivity : FragmentActivity() {
 
         observeState()
 
-        val titleInput = resolveTitleFromIntentOrCompanion(intent)
-        if (titleInput.isBlank()) {
-            _uiState.value = StreamUiState(
-                badgeType = StatusBadgeType.ERROR,
-                badgeText = "Error",
-                statusDetail = "Sin título en el Intent ni en Next Companion.",
-                isPlayEnabled = false
-            )
-            return
+        lifecycleScope.launch {
+            val titleInput = resolveTitleWithCompanionFlow(intent)
+            if (titleInput.isNullOrBlank()) {
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "Error",
+                    statusDetail = "Sin título en el Intent ni en Next Companion.",
+                    isPlayEnabled = false
+                )
+                return@launch
+            }
+            resolveAndLoadStreams(titleInput)
         }
 
-        resolveAndLoadStreams(titleInput)
-    }
 
     private fun resolveTitleFromIntentOrCompanion(intent: Intent?): String {
         val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
