@@ -93,18 +93,6 @@ class OverlayActivity : FragmentActivity() {
         resolveAndLoadStreams(rawInput)
     }
 
-    val asin = AmazonTitleTable.asinOf(rawInput)
-    val query = if (asin != null) {
-      AmazonTitleTable.titleFor(rawInput) ?: run {
-        _uiState.value = _uiState.value.copy(
-            badgeType = StatusBadgeType.ERROR,
-            badgeText = "Error",
-            statusDetail = "El ID $asin no está en la tabla. Añádelo en AmazonTitleTable."
-        )
-        return@launch
-    }
-} else rawInput
-
     private fun observeState() {
         lifecycleScope.launch {
             uiState.collect { state ->
@@ -197,6 +185,16 @@ private fun extractTitleOrUrl(intent: Intent): String {
                 return@launch
             }
 
+            val (query, errorMessage) = resolveAmazonInput(rawInput)
+            if (query == null) {
+              _uiState.value = _uiState.value.copy(
+                badgeType = StatusBadgeType.ERROR,
+                badgeText = "Error",
+                7statusDetail = errorMessage ?: "Entrada vacía"
+              )
+              return
+           }
+
             val resolved: ResolvedTitle = resolvedResult.getOrNull() ?: return@launch
 
             _uiState.value = _uiState.value.copy(
@@ -247,5 +245,16 @@ private fun extractTitleOrUrl(intent: Intent): String {
                 )
             }
         }
+    }
+}
+
+// Devuelve el texto a buscar, o un mensaje de error si el ID de Amazon no está en la tabla
+private fun resolveAmazonInput(rawInput: String): Pair<String?, String?> {
+    val asin = AmazonTitleTable.asinOf(rawInput) ?: return rawInput to null
+    val title = AmazonTitleTable.titleFor(rawInput)
+    return if (title != null) {
+        title to null
+    } else {
+        null to "El ID $asin no está en la tabla. Añádelo en AmazonTitleTable."
     }
 }
