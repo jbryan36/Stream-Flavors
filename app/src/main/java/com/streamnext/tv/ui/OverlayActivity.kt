@@ -16,6 +16,7 @@ import com.streamnext.tv.data.ResolvedTitle
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.WatchNextConfigReader
 import com.streamnext.tv.player.PlayerActivity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -115,9 +116,9 @@ class OverlayActivity : FragmentActivity() {
             }
             resolveAndLoadStreams(titleInput)
         }
+    }
 
-
-    private fun resolveTitleFromIntentOrCompanion(intent: Intent?): String {
+    private suspend fun resolveTitleWithCompanionFlow(intent: Intent?): String? {
         val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
         if (fromExtras.isNotBlank()) return fromExtras
 
@@ -125,13 +126,29 @@ class OverlayActivity : FragmentActivity() {
         val isOpaqueUrl = dataStr.contains("watch.amazon.", ignoreCase = true) ||
             dataStr.contains("netflix.com/", ignoreCase = true)
 
-        if (isOpaqueUrl || dataStr.isBlank()) {
-            val hit = queryCompanionLatest()
-            if (hit != null) return hit.title
-        }
+        if (!isOpaqueUrl && dataStr.isNotBlank()) return dataStr.trim()
 
-        // Si no es URL opaca (ej. prueba manual con ID TMDb "27205"), se respeta; si no, vacío
-        return if (!isOpaqueUrl && dataStr.isNotBlank()) dataStr.trim() else ""
+        _uiState.value = StreamUiState(
+            badgeType = StatusBadgeType.LOADING,
+            badgeText = "Cargando",
+            statusDetail = "Esperando companeon",
+            isPlayEnabled = false
+        )
+
+        val delaysMs = listOf(0L, 300L, 600L)
+        for (delayMs in delaysMs) {
+            if (delayMs > 0L) delay(delayMs)
+            val hit = queryCompanionLatest()
+            if (hit != null && hit.title.isNotBlank()) {
+                _uiState.value = _uiState.value.copy(
+                    badgeType = StatusBadgeType.LOADING,
+                    badgeText = "Cargando",
+                    statusDetail = "Título encontrado: ${hit.title}"
+                )
+                return hit.title
+            }
+        }
+        return null
     }
 
     private fun extractTitleFromExtras(intent: Intent): String {
@@ -185,42 +202,6 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
-    private suspend fun resolveTitleWithCompanionFlow(intent: Intent?): String? {
-        val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
-        if (fromExtras.isNotBlank()) return fromExtras
-
-        val dataStr = intent?.dataString.orEmpty()
-        val isOpaqueUrl = dataStr.contains("watch.amazon.", ignoreCase = true) ||
-            dataStr.contains("netflix.com/", ignoreCase = true)
-
-        // Si no es URL opaca y trae ID/texto directo, úsalo sin esperar a Companion
-        if (!isOpaqueUrl && dataStr.isNotBlank()) return dataStr.trim()
-
-        _uiState.value = StreamUiState(
-            badgeType = StatusBadgeType.LOADING,
-            badgeText = "Cargando",
-            statusDetail = "Esperando companeon",
-            isPlayEnabled = false
-        )
-
-        // Reintentos cortos (lee el ContentProvider cuando asienta la ventana)
-        val delaysMs = listOf(0L, 300L, 600L)
-        for (delay in delaysMs) {
-            if (delay > 0L) kotlinx.coroutines.delay(delay)
-            val hit = queryCompanionLatest()
-            if (hit != null && hit.title.isNotBlank()) {
-                _uiState.value = _uiState.value.copy(
-                    badgeType = StatusBadgeType.LOADING,
-                    badgeText = "Cargando",
-                    statusDetail = "Título encontrado: ${hit.title}"
-                )
-                return hit.title
-            }
-        }
-        return null
-    }
-
-
     private fun observeState() {
         lifecycleScope.launch {
             uiState.collect { state ->
@@ -265,7 +246,6 @@ class OverlayActivity : FragmentActivity() {
         val cacheKey = titleInput.trim().lowercase()
         val now = System.currentTimeMillis()
 
-        // 1. Cache-first: si ya está resuelto y vigente, omite el estado de carga
         val cached = synchronized(resolvedCache) { resolvedCache[cacheKey] }
         if (cached != null && (now - cached.cachedAtMs) <= STREAM_CACHE_TTL_MS && cached.streams.isNotEmpty()) {
             val mapped = mapStreams(cached.streams, cached.resolved.mediaType)
@@ -280,7 +260,6 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
-        // 2. Título nuevo o vencido: muestra estado de carga y resuelve
         lifecycleScope.launch {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
