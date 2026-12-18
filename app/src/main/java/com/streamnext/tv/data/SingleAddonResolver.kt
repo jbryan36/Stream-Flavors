@@ -146,6 +146,36 @@ private object MatchCache {
             cache.remove(eldest)
         }
     }
+
+private fun cacheKey(title: String, mediaHint: String = ""): String {
+        val norm = TitleMatcher.normalizedTitle(title)
+        if (norm.isEmpty()) return ""
+        return if (mediaHint.isBlank()) norm else "$mediaHint:$norm"
+    }
+
+    @Synchronized
+    fun get(title: String, mediaHint: String = ""): ResolvedTitle? {
+        val key = cacheKey(title, mediaHint)
+        if (key.isEmpty()) return null
+        val entry = cache[key] ?: return null
+        if (System.currentTimeMillis() - entry.storedAt > TTL_MS) {
+            cache.remove(key)
+            return null
+        }
+        return entry.match
+    }
+
+    @Synchronized
+    fun put(title: String, match: ResolvedTitle, mediaHint: String = "") {
+        val key = cacheKey(title, mediaHint)
+        if (key.isEmpty()) return
+        cache[key] = Entry(match, System.currentTimeMillis())
+        while (cache.size > MAX_ENTRIES) {
+            val eldest = cache.keys.firstOrNull() ?: break
+            cache.remove(eldest)
+        }
+    }
+
 }
 
 private object TitleMatcher {
