@@ -232,83 +232,65 @@ class SingleAddonResolver(
         return numericMatch?.groupValues?.get(1)
     }
 
-    suspend fun resolveFromTitleOrId(rawInput: String): Result<ResolvedTitle> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val clean = rawInput.trim()
-                val existingId = extractTmdbId(clean)
-                if (existingId != null) {
-                    val mediaType = if (existingId.contains(":")) "series" else "movie"
-                    val baseId = existingId.substringBefore(":")
-                    val imdbId = if (tmdbKey.isNotBlank()) {
-                        fetchImdbId(baseId, if (mediaType == "series") "tv" else "movie")
-                    } else null
-                    return@runCatching ResolvedTitle(existingId, imdbId, mediaType)
-                }
+suspend fun resolveFromTitleOrId(rawInput: String): Result<ResolvedTitle> =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = rawInput.trim()
+            val normalized = InputNormalizer.normalize(clean)
 
-                // Revisa caché LRU antes de ir a la red
-                MatchCache.get(clean)?.let { return@runCatching it }
-
-                if (tmdbKey.length < 10) {
-                    error("Falta configurar una TMDb API Key válida en YT-WatchNext")
-                }
-
-                val queryTitle = TitleMatcher.cleanTitle(clean)
-                if (queryTitle.isEmpty()) {
-                    error("Título vacío al consultar TMDb")
-                }
-
-                val encodedQuery = URLEncoder.encode(queryTitle, StandardCharsets.UTF_8.name())
-                val encodedKey = URLEncoder.encode(tmdbKey.trim(), StandardCharsets.UTF_8.name())
-                val searchBody = httpGet(
-                    "https://api.themoviedb.org/3/search/multi?api_key=$encodedKey&query=$encodedQuery&include_adult=false"
-                )
-                val results = JSONObject(searchBody).optJSONArray("results")
-                    ?: error("TMDb no devolvió resultados para \"$queryTitle\"")
-
-                val candidates = mutableListOf<TmdbCandidate>()
-                for (i in 0 until results.length()) {
-                    val item = results.optJSONObject(i) ?: continue
-                    val mType = item.optString("media_type", "")
-                    if (mType != "movie" && mType != "tv") continue
-
-                    val titleKey = if (mType == "movie") "title" else "name"
-                    val dateKey = if (mType == "movie") "release_date" else "first_air_date"
-                    val title = item.optString(titleKey, "").trim()
-                    val id = item.optLong("id", -1L)
-                    if (title.isNotEmpty() && id > 0) {
-                        val date = item.optString(dateKey, "")
-                        val year = if (date.length >= 4) date.substring(0, 4) else ""
-                        candidates.add(
-                            TmdbCandidate(
-                                title = title,
-                                year = year,
-                                mediaType = mType,
-                                tmdbId = id,
-                                popularity = item.optDouble("popularity", 0.0)
-                            )
-                        )
-                    }
-                }
-
-                val selected = TitleMatcher.chooseBest(clean, candidates)
-                    ?: error("No se encontró película o serie en TMDb para \"$queryTitle\"")
-
-                val imdbId = fetchImdbId(selected.tmdbId.toString(), selected.mediaType)
-                val streamMediaType = if (selected.mediaType == "tv") "series" else "movie"
-                val finalId = if (streamMediaType == "series") "${selected.tmdbId}:1:1" else selected.tmdbId.toString()
-
-                val resolved = ResolvedTitle(
-                    tmdbId = finalId,
-                    imdbId = imdbId,
-                    mediaType = streamMediaType,
-                    title = selected.title,
-                    year = selected.year
-                )
-                MatchCache.put(clean, resolved)
-                resolved
+            // 1. Si ya viene un ID explícito (tmdb:123, 123:1:1, /tv/..., etc.)
+            normalized.explicitId?.let { explicitId ->
+                val mediaType = if (explicitId.contains(":")) "series" else "movie"
+                val baseId = explicitId.substringBefore(":")
+                val imdbId = if (tmdbKey.isNotBlank()) {
+                    fetchImdbId(baseId, if (mediaType == "series") "tv" else "movie")
+                } else null
+                return@runCatching ResolvedTitle(explicitId, imdbId, mediaType)
             }
+
+            // 2. Si era una URL sin título legible, cortar antes de llamar a TMDb
+            if (normalized.rawError != null || normalized.searchQuery.isNullOrBlank()) {
+                error(normalized.rawError ?: "No se pudo resolver el enlace")
+            }
+
+            val queryTitle = normalized.searchQuery
+            val cacheHint = normalized.platformHint.orEmpty()
+
+            // 3. Caché separada por pista/tipo para no mezclar series y películas
+            MatchCache.get(queryTitle, cacheHint)?.let { return@runCatching it }
+
+            if (tmdbKey.length < 10) {
+                error("Falta configurar una TMDb API Key válida en YT-WatchNext")
+            }
+
+            // Fase 2 (siguiente): aquí entra la cascada multi -> tv/movie -> fallback
+            val encodedQuery = URLEncoder.encode(queryTitle, StandardCharsets.UTF_8.name())
+            val encodedKey = URLEncoder.encode(tmdbKey.trim(), StandardCharsets.UTF_8.name())
+            val searchBody = httpGet(
+                "https://api.themoviedb.org/3/search/multi?api_key=$encodedKey&query=$encodedQuery&include_adult=false"
+            )
+            val results = JSONObject(searchBody).optJSONArray("results")
+                ?: error("TMDb no devolvió resultados para \"$queryTitle\"")
+
+            val candidates = parseTmdbResults(results, "multi")
+            val selected = TitleMatcher.chooseBest(queryTitle, candidates)
+                ?: error("No se encontró película o serie en TMDb para \"$queryTitle\"")
+
+            val imdbId = fetchImdbId(selected.tmdbId.toString(), selected.mediaType)
+            val streamMediaType = if (selected.mediaType == "tv") "series" else "movie"
+            val finalId = if (streamMediaType == "series") "${selected.tmdbId}:1:1" else selected.tmdbId.toString()
+
+            val resolved = ResolvedTitle(
+                tmdbId = finalId,
+                imdbId = imdbId,
+                mediaType = streamMediaType,
+                title = selected.title,
+                year = selected.year
+            )
+            MatchCache.put(queryTitle, resolved, cacheHint)
+            resolved
         }
+    }
 
     private fun fetchImdbId(tmdbNumericId: String, tmdbMediaType: String): String? {
         return try {
