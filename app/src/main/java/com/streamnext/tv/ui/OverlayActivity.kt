@@ -1,6 +1,7 @@
 package com.streamnext.tv.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -11,9 +12,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
 import com.streamnext.tv.data.AddonStream
+import com.streamnext.tv.data.ResolvedTitle
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.WatchNextConfigReader
-import com.streamnext.tv.data.ResolvedTitle
 import com.streamnext.tv.player.PlayerActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,11 +22,10 @@ import kotlinx.coroutines.launch
 
 class OverlayActivity : FragmentActivity() {
 
-    // Configuración temporal aislada (luego vendrá del ContentProvider de YT-WatchNext)
     private val tempTmdbKey = ""
     private val tempAddonUrl = "https://addon-unico-ejemplo.local"
 
-        private val resolver by lazy {
+    private val resolver by lazy {
         val config = WatchNextConfigReader.readConfig(
             context = this,
             fallbackTmdbKey = tempTmdbKey,
@@ -45,6 +45,27 @@ class OverlayActivity : FragmentActivity() {
     private lateinit var sourcesRecyclerView: RecyclerView
     private lateinit var playButton: Button
     private lateinit var sourceAdapter: SourceAdapter
+
+    private data class CompanionHit(
+        val title: String,
+        val hintType: String?,
+        val year: String?,
+        val lastSeenAt: Long
+    )
+
+    private data class ResolvedCacheEntry(
+        val resolved: ResolvedTitle,
+        val streams: List<AddonStream>,
+        val cachedAtMs: Long
+    )
+
+    companion object {
+        private const val COMPANION_URI = "content://com.next.companion.cache/latest"
+        private const val COMPANION_MAX_AGE_MS = 20_000L
+        private const val STREAM_CACHE_TTL_MS = 15 * 60_000L
+
+        private val resolvedCache = LinkedHashMap<String, ResolvedCacheEntry>(64, 0.75f, true)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,17 +100,88 @@ class OverlayActivity : FragmentActivity() {
             }
         }
 
-        val actionStr = intent?.action ?: "sin-action"
-        val dataStr = intent?.dataString.orEmpty()
-        val extrasStr = intent?.extras?.keySet()
-        ?.joinToString(", ") { key -> "$key=${intent?.extras?.get(key)}" }
-        .orEmpty()
-
         observeState()
 
-        // Si abres la Activity sin Intent real en pruebas, usa un ID de TMDb de prueba (ej. "27205")
-        val rawInput = intent?.let { extractTitleOrUrl(it) }.orEmpty().ifBlank { "27205" }
-        resolveAndLoadStreams(rawInput)
+        val titleInput = resolveTitleFromIntentOrCompanion(intent)
+        if (titleInput.isBlank()) {
+            _uiState.value = StreamUiState(
+                badgeType = StatusBadgeType.ERROR,
+                badgeText = "Error",
+                statusDetail = "Sin título en el Intent ni en Next Companion.",
+                isPlayEnabled = false
+            )
+            return
+        }
+
+        resolveAndLoadStreams(titleInput)
+    }
+
+    private fun resolveTitleFromIntentOrCompanion(intent: Intent?): String {
+        val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
+        if (fromExtras.isNotBlank()) return fromExtras
+
+        val dataStr = intent?.dataString.orEmpty()
+        val isOpaqueUrl = dataStr.contains("watch.amazon.", ignoreCase = true) ||
+            dataStr.contains("netflix.com/", ignoreCase = true)
+
+        if (isOpaqueUrl || dataStr.isBlank()) {
+            val hit = queryCompanionLatest()
+            if (hit != null) return hit.title
+        }
+
+        // Si no es URL opaca (ej. prueba manual con ID TMDb "27205"), se respeta; si no, vacío
+        return if (!isOpaqueUrl && dataStr.isNotBlank()) dataStr.trim() else ""
+    }
+
+    private fun extractTitleFromExtras(intent: Intent): String {
+        val extras = intent.extras ?: return ""
+        val titleKeys = listOf(
+            Intent.EXTRA_TITLE,
+            Intent.EXTRA_SUBJECT,
+            Intent.EXTRA_TEXT,
+            "screen_title",
+            "title",
+            "name",
+            "media_title",
+            "android.media.metadata.TITLE"
+        )
+        for (key in titleKeys) {
+            val value = extras.getString(key)?.trim()
+            if (!value.isNullOrEmpty() && !value.startsWith("http", ignoreCase = true)) {
+                return value
+            }
+        }
+        return ""
+    }
+
+    private fun queryCompanionLatest(): CompanionHit? {
+        return try {
+            val uri = Uri.parse(COMPANION_URI)
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return null
+
+                val titleIdx = cursor.getColumnIndex("title")
+                val hintIdx = cursor.getColumnIndex("hint_type")
+                val yearIdx = cursor.getColumnIndex("year")
+                val seenIdx = cursor.getColumnIndex("last_seen_at")
+
+                val title = if (titleIdx >= 0) cursor.getString(titleIdx)?.trim().orEmpty() else ""
+                if (title.length < 2) return null
+
+                val lastSeenAt = if (seenIdx >= 0) cursor.getLong(seenIdx) else 0L
+                val now = System.currentTimeMillis()
+                if (lastSeenAt <= 0L || (now - lastSeenAt) > COMPANION_MAX_AGE_MS) return null
+
+                CompanionHit(
+                    title = title,
+                    hintType = if (hintIdx >= 0) cursor.getString(hintIdx) else null,
+                    year = if (yearIdx >= 0) cursor.getString(yearIdx) else null,
+                    lastSeenAt = lastSeenAt
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun observeState() {
@@ -132,53 +224,41 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
-private fun extractTitleOrUrl(intent: Intent): String {
-    val extras = intent.extras
-    if (extras != null) {
-        // 1. Claves estándar donde Google TV / Android TV suelen mandar el título
-        val titleKeys = listOf(
-            Intent.EXTRA_TITLE,
-            Intent.EXTRA_SUBJECT,
-            Intent.EXTRA_TEXT,
-            "title",
-            "name",
-            "media_title",
-            "android.media.metadata.TITLE"
-        )
-        for (key in titleKeys) {
-            val value = extras.getString(key)?.trim()
-            if (!value.isNullOrEmpty() && !value.startsWith("http", ignoreCase = true)) {
-                return value
-            }
+    private fun resolveAndLoadStreams(titleInput: String) {
+        val cacheKey = titleInput.trim().lowercase()
+        val now = System.currentTimeMillis()
+
+        // 1. Cache-first: si ya está resuelto y vigente, omite el estado de carga
+        val cached = synchronized(resolvedCache) { resolvedCache[cacheKey] }
+        if (cached != null && (now - cached.cachedAtMs) <= STREAM_CACHE_TTL_MS && cached.streams.isNotEmpty()) {
+            val mapped = mapStreams(cached.streams, cached.resolved.mediaType)
+            _uiState.value = StreamUiState(
+                badgeType = StatusBadgeType.READY,
+                badgeText = "Ready",
+                statusDetail = "${mapped.size} fuentes listas (caché) · ${cached.resolved.title.ifBlank { cached.resolved.tmdbId }}",
+                sources = mapped,
+                selectedSourceId = mapped.first().id,
+                isPlayEnabled = true
+            )
+            return
         }
 
-        // 2. Fallback: si el título viene en otra clave rara, imprímelas para verlas
-        for (key in extras.keySet()) {
-            val value = extras.get(key)?.toString()
-            android.util.Log.d("StreamNextIntent", "extra[$key] = $value")
-        }
-    }
-
-    // 3. Si no hubo título en extras, cae al enlace (dataString)
-    return intent.dataString?.trim().orEmpty()
-}
-
-    private fun resolveAndLoadStreams(rawInput: String) {
+        // 2. Título nuevo o vencido: muestra estado de carga y resuelve
         lifecycleScope.launch {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
                 badgeText = "Cargando",
-                statusDetail = "Resolviendo título / ID con TMDb...",
+                statusDetail = "Resolviendo título con TMDb...",
                 isPlayEnabled = false
             )
 
-            val resolvedResult = resolver.resolveFromTitleOrId(rawInput)
+            val resolvedResult = resolver.resolveFromTitleOrId(titleInput)
             if (resolvedResult.isFailure) {
                 val err = resolvedResult.exceptionOrNull()
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
                     badgeText = "Error",
-                    statusDetail = err?.message ?: "No se pudo resolver el contenido en TMDb.",
+                    statusDetail = err?.message ?: "No se pudo resolver el contenido.",
                     isPlayEnabled = false
                 )
                 return@launch
@@ -205,17 +285,19 @@ private fun extractTitleOrUrl(intent: Intent): String {
                         isPlayEnabled = false
                     )
                 } else {
-                    val mapped = fetched.mapIndexed { index, item ->
-                        StreamSourceItem(
-                            id = item.id.ifBlank { "stream-$index" },
-                            sourceName = "Addon Único",
-                            releaseTitle = item.title,
-                            quality = item.quality,
-                            sizeLabel = "Stream",
-                            audioLabel = resolved.mediaType.uppercase(),
-                            streamUrl = item.url
+                    synchronized(resolvedCache) {
+                        resolvedCache[cacheKey] = ResolvedCacheEntry(
+                            resolved = resolved,
+                            streams = fetched,
+                            cachedAtMs = System.currentTimeMillis()
                         )
+                        while (resolvedCache.size > 64) {
+                            val eldest = resolvedCache.keys.firstOrNull() ?: break
+                            resolvedCache.remove(eldest)
+                        }
                     }
+
+                    val mapped = mapStreams(fetched, resolved.mediaType)
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.READY,
                         badgeText = "Ready",
@@ -233,6 +315,20 @@ private fun extractTitleOrUrl(intent: Intent): String {
                     isPlayEnabled = false
                 )
             }
+        }
+    }
+
+    private fun mapStreams(fetched: List<AddonStream>, mediaType: String): List<StreamSourceItem> {
+        return fetched.mapIndexed { index, item ->
+            StreamSourceItem(
+                id = item.id.ifBlank { "stream-$index" },
+                sourceName = "Addon Único",
+                releaseTitle = item.title,
+                quality = item.quality,
+                sizeLabel = "Stream",
+                audioLabel = mediaType.uppercase(),
+                streamUrl = item.url
+            )
         }
     }
 }
