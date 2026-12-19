@@ -3,6 +3,7 @@ package com.streamnext.tv.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.Button
 import android.widget.TextView
@@ -11,9 +12,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
-import android.util.Log
-import com.streamnext.tv.data.LaunchTest
 import com.streamnext.tv.data.AddonStream
+import com.streamnext.tv.data.LaunchTest
 import com.streamnext.tv.data.ResolvedTitle
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.WatchNextConfigReader
@@ -72,7 +72,6 @@ class OverlayActivity : FragmentActivity() {
         private const val TAG = "StreamNextAddon"
         const val EXTRA_SIMULATE_SEQUENCE = "com.streamnext.tv.EXTRA_SIMULATE_SEQUENCE"
         const val EXTRA_LAUNCH_TEST = "com.streamnext.tv.EXTRA_LAUNCH_TEST"
-        
 
         private val resolvedCache = LinkedHashMap<String, ResolvedCacheEntry>(64, 0.75f, true)
     }
@@ -113,72 +112,70 @@ class OverlayActivity : FragmentActivity() {
         observeState()
 
         lifecycleScope.launch {
-    routeIncomingIntent(intent)
-   }
-}
-override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    lifecycleScope.launch {
-        routeIncomingIntent(intent)
-    }
-}
-
-private suspend fun routeIncomingIntent(incoming: Intent?) {
-    val dataUri = incoming?.data
-    val rawData = incoming?.dataString.orEmpty()
-    val extraTitle = incoming?.getStringExtra(Intent.EXTRA_TITLE)?.trim().orEmpty()
-
-    Log.d("StreamNextAddon", "onCreate/onNewIntent data=$rawData extras=${incoming?.extras?.keySet()}")
-
-    // 1. PRIORIDAD: stremio:///detail/... (desde LaunchStreamNext o terminal)
-    if (dataUri != null && dataUri.scheme.equals("stremio", ignoreCase = true)) {
-        val segments = dataUri.pathSegments
-        // Serie:    ["detail", "series", "tt0409591", "tt0409591:1:1"]
-        // Película: ["detail", "movie",  "tt1234567"]
-        val mediaType = segments.getOrNull(1)?.lowercase() ?: "series"
-        val fullId = segments.getOrNull(3) ?: segments.getOrNull(2).orEmpty()
-        val imdbOnly = fullId.substringBefore(":").trim()
-
-        if (imdbOnly.startsWith("tt", ignoreCase = true)) {
-            val resolvedId = if (mediaType == "series" && !fullId.contains(":")) {
-                "$imdbOnly:1:1"
-            } else {
-                fullId
-            }
-
-            Log.d("StreamNextAddon", "Entrada STREMIO_URI -> type=$mediaType id=$resolvedId title=$extraTitle")
-            loadStreamsFromCompanionHit(
-                CompanionHit(
-                    title = extraTitle.ifBlank { imdbOnly },
-                    hintType = mediaType,
-                    year = null,
-                    tmdbId = "",
-                    imdbId = resolvedId,
-                    mediaType = mediaType,
-                    verified = true,
-                    lastSeenAt = System.currentTimeMillis()
-                )
-            )
-            return
+            routeIncomingIntent(intent)
         }
     }
 
-    // 2. RESPALDO (Método 4): Resolver desde Companion / deep link nativo
-    Log.d("StreamNextAddon", "Entrada NATIVE_DEEPLINK (Método 4) -> data=$rawData")
-    val hit = resolveCompanionInput(incoming)
-    if (hit == null || hit.title.isBlank()) {
-        _uiState.value = StreamUiState(
-            badgeType = StatusBadgeType.ERROR,
-            badgeText = "Error",
-            statusDetail = "Sin título en el Intent ni en Next Companion.",
-            isPlayEnabled = false
-        )
-        return
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        lifecycleScope.launch {
+            routeIncomingIntent(intent)
+        }
     }
-    loadStreamsFromCompanionHit(hit)
-  }
-}
+
+    private suspend fun routeIncomingIntent(incoming: Intent?) {
+        val dataUri = incoming?.data
+        val rawData = incoming?.dataString.orEmpty()
+        val extraTitle = incoming?.getStringExtra(Intent.EXTRA_TITLE)?.trim().orEmpty()
+
+        Log.d(TAG, "onCreate/onNewIntent data=$rawData extras=${incoming?.extras?.keySet()}")
+
+        // 1. PRIORIDAD: stremio:///detail/... (desde LaunchStreamNext o terminal)
+        if (dataUri != null && dataUri.scheme.equals("stremio", ignoreCase = true)) {
+            val segments = dataUri.pathSegments
+            val mediaType = segments.getOrNull(1)?.lowercase() ?: "series"
+            val fullId = segments.getOrNull(3) ?: segments.getOrNull(2).orEmpty()
+            val imdbOnly = fullId.substringBefore(":").trim()
+
+            if (imdbOnly.startsWith("tt", ignoreCase = true)) {
+                val resolvedId = if (mediaType == "series" && !fullId.contains(":")) {
+                    "$imdbOnly:1:1"
+                } else {
+                    fullId
+                }
+
+                Log.d(TAG, "Entrada STREMIO_URI -> type=$mediaType id=$resolvedId title=$extraTitle")
+                loadStreamsFromCompanionHit(
+                    CompanionHit(
+                        title = extraTitle.ifBlank { imdbOnly },
+                        hintType = mediaType,
+                        year = null,
+                        tmdbId = "",
+                        imdbId = resolvedId,
+                        mediaType = mediaType,
+                        verified = true,
+                        lastSeenAt = System.currentTimeMillis()
+                    )
+                )
+                return
+            }
+        }
+
+        // 2. RESPALDO (Método 4): Resolver desde Companion / deep link nativo
+        Log.d(TAG, "Entrada NATIVE_DEEPLINK (Método 4) -> data=$rawData")
+        val hit = resolveCompanionInput(incoming)
+        if (hit == null || hit.title.isBlank()) {
+            _uiState.value = StreamUiState(
+                badgeType = StatusBadgeType.ERROR,
+                badgeText = "Error",
+                statusDetail = "Sin título en el Intent ni en Next Companion.",
+                isPlayEnabled = false
+            )
+            return
+        }
+        loadStreamsFromCompanionHit(hit)
+    }
 
     private suspend fun resolveCompanionInput(intent: Intent?): CompanionHit? {
         val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
@@ -230,57 +227,57 @@ private suspend fun routeIncomingIntent(incoming: Intent?) {
     }
 
     private suspend fun runNarutoLaunchTest() {
-    _uiState.value = StreamUiState(
-        badgeType = StatusBadgeType.LOADING,
-        badgeText = "Cargando",
-        statusDetail = "Simulando secuencia Naruto...",
-        isPlayEnabled = false
-    )
-    delay(300L)
-
-    val addonUrl = WatchNextConfigReader.readConfig(
-        context = this,
-        fallbackTmdbKey = "",
-        fallbackAddonUrl = tempAddonUrl
-    ).addonUrl
-
-    Log.d(TAG, "LaunchTest Naruto -> addonUrl=$addonUrl")
-
-    val result: Result<LaunchTest.TestResult> = LaunchTest.runNarutoTest(addonBaseUrl = addonUrl)
-result
-    .onSuccess { test: LaunchTest.TestResult ->
-        Log.d(
-            "StreamNextAddon",
-            "LaunchTest OK -> idUsed=${test.idUsed} mediaType=${test.mediaType} streams=${test.streams.size}"
-        )
-        if (test.streams.isEmpty()) {
-            _uiState.value = StreamUiState(
-                badgeType = StatusBadgeType.ERROR,
-                badgeText = "Error",
-                statusDetail = "LaunchTest sin streams (${test.idUsed}).",
-                isPlayEnabled = false
-            )
-            return@onSuccess
-        }
-        val mapped = mapStreams(test.streams, test.mediaType)
         _uiState.value = StreamUiState(
-            badgeType = StatusBadgeType.READY,
-            badgeText = "Ready",
-            statusDetail = "Naruto: ${mapped.size} fuentes (${test.idUsed})",
-            sources = mapped,
-            selectedSourceId = mapped.first().id,
-            isPlayEnabled = true
-        )
-    }
-    .onFailure { err: Throwable ->
-        Log.e("StreamNextAddon", "LaunchTest FAIL -> ${err.message}", err)
-        _uiState.value = StreamUiState(
-            badgeType = StatusBadgeType.ERROR,
-            badgeText = "Error",
-            statusDetail = err.message ?: "Error en LaunchTest.",
+            badgeType = StatusBadgeType.LOADING,
+            badgeText = "Cargando",
+            statusDetail = "Simulando secuencia Naruto...",
             isPlayEnabled = false
         )
-      }
+        delay(300L)
+
+        val addonUrl = WatchNextConfigReader.readConfig(
+            context = this,
+            fallbackTmdbKey = "",
+            fallbackAddonUrl = tempAddonUrl
+        ).addonUrl
+
+        Log.d(TAG, "LaunchTest Naruto -> addonUrl=$addonUrl")
+
+        val result: Result<LaunchTest.TestResult> = LaunchTest.runNarutoTest(addonBaseUrl = addonUrl)
+        result
+            .onSuccess { test: LaunchTest.TestResult ->
+                Log.d(
+                    TAG,
+                    "LaunchTest OK -> idUsed=${test.idUsed} mediaType=${test.mediaType} streams=${test.streams.size}"
+                )
+                if (test.streams.isEmpty()) {
+                    _uiState.value = StreamUiState(
+                        badgeType = StatusBadgeType.ERROR,
+                        badgeText = "Error",
+                        statusDetail = "LaunchTest sin streams (${test.idUsed}).",
+                        isPlayEnabled = false
+                    )
+                    return@onSuccess
+                }
+                val mapped = mapStreams(test.streams, test.mediaType)
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.READY,
+                    badgeText = "Ready",
+                    statusDetail = "Naruto: ${mapped.size} fuentes (${test.idUsed})",
+                    sources = mapped,
+                    selectedSourceId = mapped.first().id,
+                    isPlayEnabled = true
+                )
+            }
+            .onFailure { err: Throwable ->
+                Log.e(TAG, "LaunchTest FAIL -> ${err.message}", err)
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "Error",
+                    statusDetail = err.message ?: "Error en LaunchTest.",
+                    isPlayEnabled = false
+                )
+            }
     }
 
     private fun extractTitleFromExtras(intent: Intent): String {
@@ -432,7 +429,6 @@ result
                 "fetchStreams -> title=${hit.title} mediaType=$mediaType tmdbId=${resolved.tmdbId} imdbId=${resolved.imdbId}"
             )
 
-
             val result = resolver.fetchStreams(
                 tmdbId = resolved.tmdbId,
                 mediaType = resolved.mediaType,
@@ -495,4 +491,3 @@ result
         }
     }
 }
-
