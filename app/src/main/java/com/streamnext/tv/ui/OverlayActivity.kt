@@ -114,31 +114,40 @@ class OverlayActivity : FragmentActivity() {
 
         lifecycleScope.launch {
             val rawData = intent?.dataString.orEmpty()
-Log.d("StreamNextAddon", "onCreate intent data=$rawData extras=${intent?.extras?.keySet()}")
+            Log.d("StreamNextAddon", "onCreate intent data=$rawData extras=${intent?.extras?.keySet()}")
 
-if (rawData.startsWith("stremio://", ignoreCase = true)) {
-    // Ej: stremio:///detail/series/tt0409591/tt0409591:1:1
-    val segments = Uri.parse(rawData).pathSegments // ["detail", "series", "tt0409591", "tt0409591:1:1"]
-    val type = segments.getOrNull(1) ?: "series"
-    val fullId = segments.getOrNull(3) ?: segments.getOrNull(2).orEmpty()
-    val imdbOnly = fullId.substringBefore(":")
+            if (rawData.startsWith("stremio://", ignoreCase = true)) {
+                val segments = Uri.parse(rawData).pathSegments
+                val type = segments.getOrNull(1) ?: "series"
+                val fullId = segments.getOrNull(3) ?: segments.getOrNull(2).orEmpty()
+                val imdbOnly = fullId.substringBefore(":")
 
-    if (imdbOnly.startsWith("tt")) {
-        loadStreamsFromCompanionHit(
-            CompanionHit(
-                title = intent?.getStringExtra(Intent.EXTRA_TITLE) ?: "Naruto",
-                hintType = type,
-                year = null,
-                tmdbId = "",
-                imdbId = fullId, // pasa tt0409591:1:1 directo al resolver
-                mediaType = type,
-                verified = true,
-                lastSeenAt = System.currentTimeMillis()
-            )
-        )
-        return@launch
-    }
-}
+                if (imdbOnly.startsWith("tt")) {
+                    val stremioHit = CompanionHit(
+                        title = intent?.getStringExtra(Intent.EXTRA_TITLE) ?: "Naruto",
+                        hintType = type,
+                        year = null,
+                        tmdbId = "",
+                        imdbId = fullId,
+                        mediaType = type,
+                        verified = true,
+                        lastSeenAt = System.currentTimeMillis()
+                    )
+                    loadStreamsFromCompanionHit(stremioHit)
+                    return@launch
+                }
+            }
+
+            val hit = resolveCompanionInput(intent)
+            if (hit == null || hit.title.isBlank()) {
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "Error",
+                    statusDetail = "Sin título en el Intent ni en Next Companion.",
+                    isPlayEnabled = false
+                )
+                return@launch
+            }
             loadStreamsFromCompanionHit(hit)
         }
     }
