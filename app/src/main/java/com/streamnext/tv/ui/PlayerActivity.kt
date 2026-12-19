@@ -1,15 +1,21 @@
 package com.streamnext.tv.ui
 
 import android.os.Bundle
+import android.util.Log
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 
 class PlayerActivity : ComponentActivity() {
 
     companion object {
+        private const val TAG = "StreamNextPlayer"
         const val EXTRA_STREAM_URL = "com.streamnext.tv.EXTRA_STREAM_URL"
         const val EXTRA_STREAM_TITLE = "com.streamnext.tv.EXTRA_STREAM_TITLE"
     }
@@ -21,6 +27,7 @@ class PlayerActivity : ComponentActivity() {
 
         val streamUrl = intent.getStringExtra(EXTRA_STREAM_URL).orEmpty()
         if (streamUrl.isBlank()) {
+            Log.w(TAG, "EXTRA_STREAM_URL vacío; cerrando PlayerActivity")
             finish()
             return
         }
@@ -31,12 +38,31 @@ class PlayerActivity : ComponentActivity() {
         }
         setContentView(playerView)
 
-        val exoPlayer = ExoPlayer.Builder(this).build().also { exo ->
-            playerView.player = exo
-            exo.setMediaItem(MediaItem.fromUri(streamUrl))
-            exo.prepare()
-            exo.playWhenReady = true
+        val renderersFactory = DefaultRenderersFactory(this).apply {
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         }
+
+        val trackSelector = DefaultTrackSelector(this).apply {
+            setParameters(
+                buildUponParameters()
+                    .setIgnoredTextSelectionFlags(0)
+            )
+        }
+
+        val exoPlayer = ExoPlayer.Builder(this, renderersFactory)
+            .setTrackSelector(trackSelector)
+            .build()
+            .also { exo ->
+                playerView.player = exo
+                exo.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        Log.e(TAG, "Error de reproducción (${error.errorCodeName}): ${error.message}", error)
+                    }
+                })
+                exo.setMediaItem(MediaItem.fromUri(streamUrl))
+                exo.prepare()
+                exo.playWhenReady = true
+            }
         player = exoPlayer
     }
 
@@ -49,7 +75,10 @@ class PlayerActivity : ComponentActivity() {
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    exo.seekTo((exo.currentPosition + 10_000L).coerceAtMost(exo.duration.coerceAtLeast(0L)))
+                    val target = (exo.currentPosition + 10_000L).coerceAtMost(
+                        exo.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                    )
+                    exo.seekTo(target)
                     return true
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
