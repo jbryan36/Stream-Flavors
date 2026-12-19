@@ -11,6 +11,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
+import android.util.Log
+import com.streamnext.tv.data.LaunchTest
 import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.ResolvedTitle
 import com.streamnext.tv.data.SingleAddonResolver
@@ -197,41 +199,41 @@ class OverlayActivity : FragmentActivity() {
 
     Log.d(TAG, "LaunchTest Naruto -> addonUrl=$addonUrl")
 
-    val result = LaunchTest.runNarutoTest(addonBaseUrl = addonUrl)
-    result
-        .onSuccess { test ->
-            Log.d(
-                TAG,
-                "LaunchTest OK -> idUsed=${test.idUsed} mediaType=${test.mediaType} streams=${test.streams.size}"
-            )
-            if (test.streams.isEmpty()) {
-                _uiState.value = StreamUiState(
-                    badgeType = StatusBadgeType.ERROR,
-                    badgeText = "Error",
-                    statusDetail = "LaunchTest sin streams (${test.idUsed}).",
-                    isPlayEnabled = false
-                )
-                return@onSuccess
-            }
-            val mapped = mapStreams(test.streams, test.mediaType)
-            _uiState.value = StreamUiState(
-                badgeType = StatusBadgeType.READY,
-                badgeText = "Ready",
-                statusDetail = "Naruto: ${mapped.size} fuentes (${test.idUsed})",
-                sources = mapped,
-                selectedSourceId = mapped.first().id,
-                isPlayEnabled = true
-            )
-        }
-        .onFailure { err ->
-            Log.e(TAG, "LaunchTest FAIL -> ${err.message}", err)
+    val result: Result<LaunchTest.TestResult> = LaunchTest.runNarutoTest(addonBaseUrl = addonUrl)
+result
+    .onSuccess { test: LaunchTest.TestResult ->
+        Log.d(
+            "StreamNextAddon",
+            "LaunchTest OK -> idUsed=${test.idUsed} mediaType=${test.mediaType} streams=${test.streams.size}"
+        )
+        if (test.streams.isEmpty()) {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.ERROR,
                 badgeText = "Error",
-                statusDetail = err.message ?: "Error en LaunchTest.",
+                statusDetail = "LaunchTest sin streams (${test.idUsed}).",
                 isPlayEnabled = false
             )
+            return@onSuccess
         }
+        val mapped = mapStreams(test.streams, test.mediaType)
+        _uiState.value = StreamUiState(
+            badgeType = StatusBadgeType.READY,
+            badgeText = "Ready",
+            statusDetail = "Naruto: ${mapped.size} fuentes (${test.idUsed})",
+            sources = mapped,
+            selectedSourceId = mapped.first().id,
+            isPlayEnabled = true
+        )
+    }
+    .onFailure { err: Throwable ->
+        Log.e("StreamNextAddon", "LaunchTest FAIL -> ${err.message}", err)
+        _uiState.value = StreamUiState(
+            badgeType = StatusBadgeType.ERROR,
+            badgeText = "Error",
+            statusDetail = err.message ?: "Error en LaunchTest.",
+            isPlayEnabled = false
+        )
+      }
     }
 
     private fun extractTitleFromExtras(intent: Intent): String {
