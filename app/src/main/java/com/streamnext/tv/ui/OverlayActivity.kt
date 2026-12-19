@@ -64,7 +64,7 @@ class OverlayActivity : FragmentActivity() {
     )
 
     companion object {
-        private const val COMPANION_URI = "content://com.next.companion.cache/latest"
+        private const val COMPANION_URI = "content://com.next.companion.cache"
         private const val COMPANION_MAX_AGE_MS = 20_000L
         private const val STREAM_CACHE_TTL_MS = 15 * 60_000L
 
