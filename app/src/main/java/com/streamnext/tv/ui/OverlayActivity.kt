@@ -114,6 +114,7 @@ class OverlayActivity : FragmentActivity() {
 
         lifecycleScope.launch {
     routeIncomingIntent(intent)
+   }
 }
 override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
