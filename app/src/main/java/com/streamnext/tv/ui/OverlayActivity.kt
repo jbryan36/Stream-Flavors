@@ -133,6 +133,34 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
+    val rawData = intent?.dataString.orEmpty()
+Log.d("StreamNextAddon", "onCreate intent data=$rawData extras=${intent?.extras?.keySet()}")
+
+if (rawData.startsWith("stremio://", ignoreCase = true)) {
+    // Ej: stremio:///detail/series/tt0409591/tt0409591:1:1
+    val segments = Uri.parse(rawData).pathSegments // ["detail", "series", "tt0409591", "tt0409591:1:1"]
+    val type = segments.getOrNull(1) ?: "series"
+    val fullId = segments.getOrNull(3) ?: segments.getOrNull(2).orEmpty()
+    val imdbOnly = fullId.substringBefore(":")
+
+    if (imdbOnly.startsWith("tt")) {
+        loadStreamsFromCompanionHit(
+            CompanionHit(
+                title = intent?.getStringExtra(Intent.EXTRA_TITLE) ?: "Naruto",
+                hintType = type,
+                year = null,
+                tmdbId = "",
+                imdbId = fullId, // pasa tt0409591:1:1 directo al resolver
+                mediaType = type,
+                verified = true,
+                lastSeenAt = System.currentTimeMillis()
+            )
+        )
+        return@launch
+    }
+}
+
+
     private suspend fun resolveCompanionInput(intent: Intent?): CompanionHit? {
         val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
         val dataStr = intent?.dataString.orEmpty()
