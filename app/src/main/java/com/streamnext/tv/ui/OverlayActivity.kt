@@ -23,18 +23,17 @@ import kotlinx.coroutines.launch
 
 class OverlayActivity : FragmentActivity() {
 
-    private val tempTmdbKey = ""
     private val tempAddonUrl = "https://addon-unico-ejemplo.local"
 
     private val resolver by lazy {
         val config = WatchNextConfigReader.readConfig(
             context = this,
-            fallbackTmdbKey = tempTmdbKey,
+            fallbackTmdbKey = "",
             fallbackAddonUrl = tempAddonUrl
         )
         SingleAddonResolver(
             addonBaseUrl = config.addonUrl,
-            tmdbKey = config.tmdbKey
+            tmdbKey = ""
         )
     }
 
@@ -51,6 +50,10 @@ class OverlayActivity : FragmentActivity() {
         val title: String,
         val hintType: String?,
         val year: String?,
+        val tmdbId: String,
+        val imdbId: String?,
+        val mediaType: String,
+        val verified: Boolean,
         val lastSeenAt: Long
     )
 
@@ -104,8 +107,8 @@ class OverlayActivity : FragmentActivity() {
         observeState()
 
         lifecycleScope.launch {
-            val titleInput = resolveTitleWithCompanionFlow(intent)
-            if (titleInput.isNullOrBlank()) {
+            val hit = resolveCompanionInput(intent)
+            if (hit == null || hit.title.isBlank()) {
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
                     badgeText = "Error",
@@ -114,19 +117,21 @@ class OverlayActivity : FragmentActivity() {
                 )
                 return@launch
             }
-            resolveAndLoadStreams(titleInput)
+            loadStreamsFromCompanionHit(hit)
         }
     }
 
-    private suspend fun resolveTitleWithCompanionFlow(intent: Intent?): String? {
+    private suspend fun resolveCompanionInput(intent: Intent?): CompanionHit? {
         val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
-        if (fromExtras.isNotBlank()) return fromExtras
-
         val dataStr = intent?.dataString.orEmpty()
         val isOpaqueUrl = dataStr.contains("watch.amazon.", ignoreCase = true) ||
             dataStr.contains("netflix.com/", ignoreCase = true)
 
-        if (!isOpaqueUrl && dataStr.isNotBlank()) return dataStr.trim()
+        val directTitle = when {
+            fromExtras.isNotBlank() -> fromExtras
+            !isOpaqueUrl && dataStr.isNotBlank() -> dataStr.trim()
+            else -> ""
+        }
 
         _uiState.value = StreamUiState(
             badgeType = StatusBadgeType.LOADING,
@@ -145,10 +150,24 @@ class OverlayActivity : FragmentActivity() {
                     badgeText = "Cargando",
                     statusDetail = "Título encontrado: ${hit.title}"
                 )
-                return hit.title
+                return hit
             }
         }
-        return null
+
+        return if (directTitle.isNotBlank()) {
+            CompanionHit(
+                title = directTitle,
+                hintType = null,
+                year = null,
+                tmdbId = "",
+                imdbId = null,
+                mediaType = "movie",
+                verified = false,
+                lastSeenAt = System.currentTimeMillis()
+            )
+        } else {
+            null
+        }
     }
 
     private fun extractTitleFromExtras(intent: Intent): String {
@@ -178,22 +197,30 @@ class OverlayActivity : FragmentActivity() {
             contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                 if (!cursor.moveToFirst()) return null
 
-                val titleIdx = cursor.getColumnIndex("title")
-                val hintIdx = cursor.getColumnIndex("hint_type")
-                val yearIdx = cursor.getColumnIndex("year")
-                val seenIdx = cursor.getColumnIndex("last_seen_at")
+                fun colStr(name: String): String {
+                    val idx = cursor.getColumnIndex(name)
+                    return if (idx >= 0) cursor.getString(idx)?.trim().orEmpty() else ""
+                }
 
-                val title = if (titleIdx >= 0) cursor.getString(titleIdx)?.trim().orEmpty() else ""
+                val title = colStr("title")
                 if (title.length < 2) return null
 
+                val seenIdx = cursor.getColumnIndex("last_seen_at")
                 val lastSeenAt = if (seenIdx >= 0) cursor.getLong(seenIdx) else 0L
                 val now = System.currentTimeMillis()
                 if (lastSeenAt <= 0L || (now - lastSeenAt) > COMPANION_MAX_AGE_MS) return null
 
+                val verifiedIdx = cursor.getColumnIndex("tmdb_verified")
+                val verified = verifiedIdx >= 0 && cursor.getInt(verifiedIdx) == 1
+
                 CompanionHit(
                     title = title,
-                    hintType = if (hintIdx >= 0) cursor.getString(hintIdx) else null,
-                    year = if (yearIdx >= 0) cursor.getString(yearIdx) else null,
+                    hintType = colStr("hint_type").ifBlank { null },
+                    year = colStr("year").ifBlank { null },
+                    tmdbId = colStr("tmdb_id"),
+                    imdbId = colStr("imdb_id").takeIf { it.isNotBlank() },
+                    mediaType = colStr("media_type"),
+                    verified = verified,
                     lastSeenAt = lastSeenAt
                 )
             }
@@ -242,8 +269,9 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
-    private fun resolveAndLoadStreams(titleInput: String) {
-        val cacheKey = titleInput.trim().lowercase()
+    private fun loadStreamsFromCompanionHit(hit: CompanionHit) {
+        val mediaType = hit.mediaType.ifBlank { hit.hintType ?: "movie" }
+        val cacheKey = "${mediaType}:${hit.imdbId ?: hit.tmdbId.ifBlank { hit.title.lowercase() }}"
         val now = System.currentTimeMillis()
 
         val cached = synchronized(resolvedCache) { resolvedCache[cacheKey] }
@@ -252,7 +280,7 @@ class OverlayActivity : FragmentActivity() {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.READY,
                 badgeText = "Ready",
-                statusDetail = "${mapped.size} fuentes listas (caché) · ${cached.resolved.title.ifBlank { cached.resolved.tmdbId }}",
+                statusDetail = "${mapped.size} fuentes listas (caché) · ${hit.title}",
                 sources = mapped,
                 selectedSourceId = mapped.first().id,
                 isPlayEnabled = true
@@ -260,30 +288,30 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
+        val hasIds = !hit.imdbId.isNullOrBlank() || hit.tmdbId.isNotBlank()
+        if (!hasIds) {
+            _uiState.value = StreamUiState(
+                badgeType = StatusBadgeType.ERROR,
+                badgeText = "Error",
+                statusDetail = "Companion aún no resolvió ID para '${hit.title}'.",
+                isPlayEnabled = false
+            )
+            return
+        }
+
+        val resolved = ResolvedTitle(
+            tmdbId = hit.tmdbId,
+            imdbId = hit.imdbId,
+            mediaType = mediaType,
+            title = hit.title
+        )
+
         lifecycleScope.launch {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
                 badgeText = "Cargando",
-                statusDetail = "Resolviendo título con TMDb...",
+                statusDetail = "Consultando addon para ${hit.title} ($mediaType)...",
                 isPlayEnabled = false
-            )
-
-            val resolvedResult = resolver.resolveFromTitleOrId(titleInput)
-            if (resolvedResult.isFailure) {
-                val err = resolvedResult.exceptionOrNull()
-                _uiState.value = StreamUiState(
-                    badgeType = StatusBadgeType.ERROR,
-                    badgeText = "Error",
-                    statusDetail = err?.message ?: "No se pudo resolver el contenido.",
-                    isPlayEnabled = false
-                )
-                return@launch
-            }
-
-            val resolved: ResolvedTitle = resolvedResult.getOrNull() ?: return@launch
-
-            _uiState.value = _uiState.value.copy(
-                statusDetail = "Consultando addon para ${resolved.tmdbId} (${resolved.mediaType})..."
             )
 
             val result = resolver.fetchStreams(
@@ -297,7 +325,7 @@ class OverlayActivity : FragmentActivity() {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
                         badgeText = "Error",
-                        statusDetail = "El addon no devolvió streams para ${resolved.tmdbId}.",
+                        statusDetail = "El addon no devolvió streams para ${hit.title}.",
                         isPlayEnabled = false
                     )
                 } else {
@@ -317,7 +345,7 @@ class OverlayActivity : FragmentActivity() {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.READY,
                         badgeText = "Ready",
-                        statusDetail = "${mapped.size} fuentes listas para ${resolved.title.ifBlank { resolved.tmdbId }}",
+                        statusDetail = "${mapped.size} fuentes listas para ${hit.title}",
                         sources = mapped,
                         selectedSourceId = mapped.first().id,
                         isPlayEnabled = true
