@@ -113,27 +113,7 @@ class OverlayActivity : FragmentActivity() {
         observeState()
 
         lifecycleScope.launch {
-            if (intent?.getBooleanExtra(EXTRA_SIMULATE_SEQUENCE, false) == true &&
-                intent.getStringExtra(EXTRA_LAUNCH_TEST).equals("naruto", ignoreCase = true)
-            ) {
-                runNarutoLaunchTest()
-                return@launch
-            }
-            val hit = resolveCompanionInput(intent)
-            if (hit == null || hit.title.isBlank()) {
-                _uiState.value = StreamUiState(
-                    badgeType = StatusBadgeType.ERROR,
-                    badgeText = "Error",
-                    statusDetail = "Sin título en el Intent ni en Next Companion.",
-                    isPlayEnabled = false
-                )
-                return@launch
-            }
-            loadStreamsFromCompanionHit(hit)
-        }
-    }
-
-    val rawData = intent?.dataString.orEmpty()
+            val rawData = intent?.dataString.orEmpty()
 Log.d("StreamNextAddon", "onCreate intent data=$rawData extras=${intent?.extras?.keySet()}")
 
 if (rawData.startsWith("stremio://", ignoreCase = true)) {
@@ -159,7 +139,9 @@ if (rawData.startsWith("stremio://", ignoreCase = true)) {
         return@launch
     }
 }
-
+            loadStreamsFromCompanionHit(hit)
+        }
+    }
 
     private suspend fun resolveCompanionInput(intent: Intent?): CompanionHit? {
         val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
