@@ -67,6 +67,10 @@ class OverlayActivity : FragmentActivity() {
         private const val COMPANION_URI = "content://com.next.companion.cache"
         private const val COMPANION_MAX_AGE_MS = 20_000L
         private const val STREAM_CACHE_TTL_MS = 15 * 60_000L
+        private const val TAG = "StreamNextAddon"
+        const val EXTRA_SIMULATE_SEQUENCE = "com.streamnext.tv.EXTRA_SIMULATE_SEQUENCE"
+        const val EXTRA_LAUNCH_TEST = "com.streamnext.tv.EXTRA_LAUNCH_TEST"
+        
 
         private val resolvedCache = LinkedHashMap<String, ResolvedCacheEntry>(64, 0.75f, true)
     }
@@ -167,6 +171,60 @@ class OverlayActivity : FragmentActivity() {
             )
         } else {
             null
+        }
+    }
+
+    private suspend fun runNarutoLaunchTest() {
+    _uiState.value = StreamUiState(
+        badgeType = StatusBadgeType.LOADING,
+        badgeText = "Cargando",
+        statusDetail = "Simulando secuencia Naruto...",
+        isPlayEnabled = false
+    )
+    delay(300L)
+
+    val addonUrl = WatchNextConfigReader.readConfig(
+        context = this,
+        fallbackTmdbKey = "",
+        fallbackAddonUrl = tempAddonUrl
+    ).addonUrl
+
+    Log.d(TAG, "LaunchTest Naruto -> addonUrl=$addonUrl")
+
+    val result = LaunchTest.runNarutoTest(addonBaseUrl = addonUrl)
+    result
+        .onSuccess { test ->
+            Log.d(
+                TAG,
+                "LaunchTest OK -> idUsed=${test.idUsed} mediaType=${test.mediaType} streams=${test.streams.size}"
+            )
+            if (test.streams.isEmpty()) {
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "Error",
+                    statusDetail = "LaunchTest sin streams (${test.idUsed}).",
+                    isPlayEnabled = false
+                )
+                return@onSuccess
+            }
+            val mapped = mapStreams(test.streams, test.mediaType)
+            _uiState.value = StreamUiState(
+                badgeType = StatusBadgeType.READY,
+                badgeText = "Ready",
+                statusDetail = "Naruto: ${mapped.size} fuentes (${test.idUsed})",
+                sources = mapped,
+                selectedSourceId = mapped.first().id,
+                isPlayEnabled = true
+            )
+        }
+        .onFailure { err ->
+            Log.e(TAG, "LaunchTest FAIL -> ${err.message}", err)
+            _uiState.value = StreamUiState(
+                badgeType = StatusBadgeType.ERROR,
+                badgeText = "Error",
+                statusDetail = err.message ?: "Error en LaunchTest.",
+                isPlayEnabled = false
+            )
         }
     }
 
@@ -313,6 +371,12 @@ class OverlayActivity : FragmentActivity() {
                 statusDetail = "Consultando addon para ${hit.title} ($mediaType)...",
                 isPlayEnabled = false
             )
+
+            Log.d(
+                TAG,
+                "fetchStreams -> title=${hit.title} mediaType=$mediaType tmdbId=${resolved.tmdbId} imdbId=${resolved.imdbId}"
+            )
+
 
             val result = resolver.fetchStreams(
                 tmdbId = resolved.tmdbId,
