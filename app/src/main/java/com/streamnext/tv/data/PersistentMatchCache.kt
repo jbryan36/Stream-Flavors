@@ -5,6 +5,14 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
+data class ResolvedTitle(
+    val tmdbId: String,
+    val imdbId: String? = null,
+    val mediaType: String = "movie",
+    val title: String = "",
+    val year: String? = null
+)
+
 data class CachedTitleEntry(
     val key: String,
     val title: String,
