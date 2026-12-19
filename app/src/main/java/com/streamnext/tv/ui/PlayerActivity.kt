@@ -9,12 +9,17 @@ import androidx.media3.ui.PlayerView
 
 class PlayerActivity : ComponentActivity() {
 
+    companion object {
+        const val EXTRA_STREAM_URL = "com.streamnext.tv.EXTRA_STREAM_URL"
+        const val EXTRA_STREAM_TITLE = "com.streamnext.tv.EXTRA_STREAM_TITLE"
+    }
+
     private var player: ExoPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val streamUrl = intent.getStringExtra(OverlayActivity.EXTRA_STREAM_URL).orEmpty()
+        val streamUrl = intent.getStringExtra(EXTRA_STREAM_URL).orEmpty()
         if (streamUrl.isBlank()) {
             finish()
             return
