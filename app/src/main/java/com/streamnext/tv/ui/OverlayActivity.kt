@@ -113,44 +113,69 @@ class OverlayActivity : FragmentActivity() {
         observeState()
 
         lifecycleScope.launch {
-            val rawData = intent?.dataString.orEmpty()
-            Log.d("StreamNextAddon", "onCreate intent data=$rawData extras=${intent?.extras?.keySet()}")
+            override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    lifecycleScope.launch {
+        routeIncomingIntent(intent)
+    }
+}
 
-            if (rawData.startsWith("stremio://", ignoreCase = true)) {
-                val segments = Uri.parse(rawData).pathSegments
-                val type = segments.getOrNull(1) ?: "series"
-                val fullId = segments.getOrNull(3) ?: segments.getOrNull(2).orEmpty()
-                val imdbOnly = fullId.substringBefore(":")
+private suspend fun routeIncomingIntent(incoming: Intent?) {
+    val dataUri = incoming?.data
+    val rawData = incoming?.dataString.orEmpty()
+    val extraTitle = incoming?.getStringExtra(Intent.EXTRA_TITLE)?.trim().orEmpty()
 
-                if (imdbOnly.startsWith("tt")) {
-                    val stremioHit = CompanionHit(
-                        title = intent?.getStringExtra(Intent.EXTRA_TITLE) ?: "Naruto",
-                        hintType = type,
-                        year = null,
-                        tmdbId = "",
-                        imdbId = fullId,
-                        mediaType = type,
-                        verified = true,
-                        lastSeenAt = System.currentTimeMillis()
-                    )
-                    loadStreamsFromCompanionHit(stremioHit)
-                    return@launch
-                }
+    Log.d("StreamNextAddon", "onCreate/onNewIntent data=$rawData extras=${incoming?.extras?.keySet()}")
+
+    // 1. PRIORIDAD: stremio:///detail/... (desde LaunchStreamNext o terminal)
+    if (dataUri != null && dataUri.scheme.equals("stremio", ignoreCase = true)) {
+        val segments = dataUri.pathSegments
+        // Serie:    ["detail", "series", "tt0409591", "tt0409591:1:1"]
+        // Película: ["detail", "movie",  "tt1234567"]
+        val mediaType = segments.getOrNull(1)?.lowercase() ?: "series"
+        val fullId = segments.getOrNull(3) ?: segments.getOrNull(2).orEmpty()
+        val imdbOnly = fullId.substringBefore(":").trim()
+
+        if (imdbOnly.startsWith("tt", ignoreCase = true)) {
+            val resolvedId = if (mediaType == "series" && !fullId.contains(":")) {
+                "$imdbOnly:1:1"
+            } else {
+                fullId
             }
 
-            val hit = resolveCompanionInput(intent)
-            if (hit == null || hit.title.isBlank()) {
-                _uiState.value = StreamUiState(
-                    badgeType = StatusBadgeType.ERROR,
-                    badgeText = "Error",
-                    statusDetail = "Sin título en el Intent ni en Next Companion.",
-                    isPlayEnabled = false
+            Log.d("StreamNextAddon", "Entrada STREMIO_URI -> type=$mediaType id=$resolvedId title=$extraTitle")
+            loadStreamsFromCompanionHit(
+                CompanionHit(
+                    title = extraTitle.ifBlank { imdbOnly },
+                    hintType = mediaType,
+                    year = null,
+                    tmdbId = "",
+                    imdbId = resolvedId,
+                    mediaType = mediaType,
+                    verified = true,
+                    lastSeenAt = System.currentTimeMillis()
                 )
-                return@launch
-            }
-            loadStreamsFromCompanionHit(hit)
+            )
+            return
         }
     }
+
+    // 2. RESPALDO (Método 4): Resolver desde Companion / deep link nativo
+    Log.d("StreamNextAddon", "Entrada NATIVE_DEEPLINK (Método 4) -> data=$rawData")
+    val hit = resolveCompanionInput(incoming)
+    if (hit == null || hit.title.isBlank()) {
+        _uiState.value = StreamUiState(
+            badgeType = StatusBadgeType.ERROR,
+            badgeText = "Error",
+            statusDetail = "Sin título en el Intent ni en Next Companion.",
+            isPlayEnabled = false
+        )
+        return
+    }
+    loadStreamsFromCompanionHit(hit)
+  }
+}
 
     private suspend fun resolveCompanionInput(intent: Intent?): CompanionHit? {
         val fromExtras = intent?.let { extractTitleFromExtras(it) }.orEmpty()
