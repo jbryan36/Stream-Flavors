@@ -54,4 +54,48 @@ class OverlayActivity : FragmentActivity() {
         const val EXTRA_SIMULATE_SEQUENCE = "com.streamnext.tv.EXTRA_SIMULATE_SEQUENCE"
         const val EXTRA_LAUNCH_TEST = "com.streamnext.tv.EXTRA_LAUNCH_TEST"
     }
+    private val _uiState = MutableStateFlow(StreamUiState())
+val uiState: StateFlow<StreamUiState> = _uiState
+
+private data class ResolvedCacheEntry(
+    val resolved: ResolvedTitle,
+    val streams: List<AddonStream>,
+    val cachedAtMs: Long
+)
+
+companion object {
+    const val EXTRA_SIMULATE_SEQUENCE = "com.streamnext.tv.EXTRA_SIMULATE_SEQUENCE"
+    const val EXTRA_LAUNCH_TEST = "com.streamnext.tv.EXTRA_LAUNCH_TEST"
+
+    private const val STREAM_CACHE_TTL_MS = 15 * 60_000L
+    private val resolvedCache = LinkedHashMap<String, ResolvedCacheEntry>(64, 0.75f, true)
+}
+
+private fun cacheStreams(cacheKey: String, resolved: ResolvedTitle, fetched: List<AddonStream>) {
+    synchronized(resolvedCache) {
+        resolvedCache[cacheKey] = ResolvedCacheEntry(
+            resolved = resolved,
+            streams = fetched,
+            cachedAtMs = System.currentTimeMillis()
+        )
+        while (resolvedCache.size > 64) {
+            val eldestKey = resolvedCache.keys.firstOrNull() ?: break
+            resolvedCache.remove(eldestKey)
+        }
+    }
+}
+
+private fun mapStreams(fetched: List<AddonStream>, mediaType: String): List<StreamSourceItem> {
+    return fetched.mapIndexed { index, item ->
+        StreamSourceItem(
+            id = item.id.ifBlank { "stream-$index" },
+            sourceName = "Addon Único",
+            releaseTitle = item.title,
+            quality = item.quality,
+            sizeLabel = "Stream",
+            audioLabel = mediaType.uppercase(),
+            streamUrl = item.url
+        )
+    }
+  }
 }
