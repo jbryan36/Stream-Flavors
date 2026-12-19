@@ -11,9 +11,15 @@
         android:required="false" />
 
     <queries>
-        <package android:name="com.ytwatchnext.tv" />
-        <provider android:authorities="com.ytwatchnext.tv.player" />
+    <package android:name="com.ytwatchnext.tv" />
+    <provider android:authorities="com.ytwatchnext.tv.player" />
+
+    <!-- Visibilidad hacia Next Companion -->
+    <package android:name="com.next.companion" />
+    <provider android:authorities="com.next.companion.cache" />
+    <provider android:authorities="com.next.companion.provider" />
     </queries>
+
 
     <application
         android:allowBackup="true"
