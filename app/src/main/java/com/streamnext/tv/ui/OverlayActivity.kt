@@ -111,6 +111,12 @@ class OverlayActivity : FragmentActivity() {
         observeState()
 
         lifecycleScope.launch {
+            if (intent?.getBooleanExtra(EXTRA_SIMULATE_SEQUENCE, false) == true &&
+                intent.getStringExtra(EXTRA_LAUNCH_TEST).equals("naruto", ignoreCase = true)
+            ) {
+                runNarutoLaunchTest()
+                return@launch
+            }
             val hit = resolveCompanionInput(intent)
             if (hit == null || hit.title.isBlank()) {
                 _uiState.value = StreamUiState(
