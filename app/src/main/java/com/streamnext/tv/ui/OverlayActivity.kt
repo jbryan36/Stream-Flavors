@@ -398,7 +398,7 @@ private fun openSeasonPicker() {
         isModal = true
         setOnItemClickListener { _, _, position, _ ->
             currentSeason = seasons[position]
-            seasonSelector.text = "Temporada $currentSeason • ▾"
+            seasonSelector.text = "Temporada $currentSeason •▾"
             dismiss()
 
             val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
