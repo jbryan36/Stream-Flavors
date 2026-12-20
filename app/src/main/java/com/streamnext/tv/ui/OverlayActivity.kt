@@ -2,6 +2,7 @@ package com.streamnext.tv.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -15,16 +16,18 @@ import com.streamnext.tv.R
 import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.WatchNextConfigReader
-import com.streamnext.tv.ui.PlayerActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class OverlayActivity : FragmentActivity() {
 
     companion object {
         private const val TAG = "StreamNextAddon"
+        private const val DEBOUNCE_MS = 1800L
+        private const val PLAYER_COOLDOWN_MS = 2500L
     }
 
     private val tempAddonUrl = "https://addon-unico-ejemplo.local"
@@ -52,6 +55,19 @@ class OverlayActivity : FragmentActivity() {
 
     private var currentTitle: String = ""
     private var fetchJob: Job? = null
+
+    private var lastIncomingUri: String? = null
+    private var lastIncomingAtMs: Long = 0L
+    private var activeStreamId: String? = null
+
+    private var isLaunchingPlayer: Boolean = false
+    private var lastLaunchedUrl: String? = null
+    private var lastLaunchedAtMs: Long = 0L
+
+    private data class EpisodeTarget(
+        val season: Int?,
+        val episode: Int?
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,23 +100,37 @@ class OverlayActivity : FragmentActivity() {
         routeIncomingIntent(intent)
     }
 
-    private fun routeIncomingIntent(incoming: Intent?) {
-        fetchJob?.cancel()
+    override fun onResume() {
+        super.onResume()
+        isLaunchingPlayer = false
+    }
 
+    private fun routeIncomingIntent(incoming: Intent?) {
         val dataUri = incoming?.data
         if (dataUri == null || !dataUri.scheme.equals("stremio", ignoreCase = true)) {
             Log.w(TAG, "Intent ignorado: se esperaba stremio:// y llegó data=$dataUri")
-            _uiState.value = StreamUiState(
-                badgeType = StatusBadgeType.ERROR,
-                badgeText = "En espera",
-                statusDetail = "Esperando enlace stremio:// desde Companion.",
-                isPlayEnabled = false
-            )
+            if (_uiState.value.sources.isEmpty()) {
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "En espera",
+                    statusDetail = "Esperando enlace stremio:// desde Companion.",
+                    isPlayEnabled = false
+                )
+            }
             return
         }
 
+        val uriString = dataUri.toString()
+        val now = SystemClock.elapsedRealtime()
+        if (uriString == lastIncomingUri && (now - lastIncomingAtMs) < DEBOUNCE_MS) {
+            Log.d(TAG, "Debounce stremio:// ignorado (${now - lastIncomingAtMs}ms): $uriString")
+            return
+        }
+        lastIncomingUri = uriString
+        lastIncomingAtMs = now
+
         val segments = dataUri.pathSegments.orEmpty()
-        val mediaType = segments.getOrNull(1)?.lowercase().orEmpty()
+        val mediaType = segments.getOrNull(1)?.lowercase(Locale.ROOT).orEmpty()
         val rawId = segments.getOrNull(3) ?: segments.getOrNull(2).orEmpty()
         val imdbBase = rawId.substringBefore(":").trim()
 
@@ -121,16 +151,46 @@ class OverlayActivity : FragmentActivity() {
             rawId
         }
 
+        if (streamId == activeStreamId && fetchJob?.isActive == true) {
+            Log.d(TAG, "Consulta ya en curso para $streamId, se omite duplicado")
+            return
+        }
+
+        val target = parseEpisodeTarget(mediaType, streamId)
         currentTitle = incoming?.getStringExtra(Intent.EXTRA_TITLE)
             ?.trim()
             ?.takeIf { it.isNotBlank() }
             ?: imdbBase
 
-        Log.d(TAG, "Entrada STREMIO_URI -> type=$mediaType id=$streamId title=$currentTitle")
-        fetchStreamsFromAddon(mediaType = mediaType, streamId = streamId, imdbId = imdbBase)
+        Log.d(
+            TAG,
+            "Entrada STREMIO_URI -> type=$mediaType id=$streamId target=$target title=$currentTitle"
+        )
+        fetchStreamsFromAddon(
+            mediaType = mediaType,
+            streamId = streamId,
+            imdbId = imdbBase,
+            target = target
+        )
     }
 
-    private fun fetchStreamsFromAddon(mediaType: String, streamId: String, imdbId: String) {
+    private fun parseEpisodeTarget(mediaType: String, streamId: String): EpisodeTarget {
+        if (mediaType != "series") return EpisodeTarget(null, null)
+        val parts = streamId.split(":")
+        val season = parts.getOrNull(1)?.toIntOrNull()
+        val episode = parts.getOrNull(2)?.toIntOrNull()
+        return EpisodeTarget(season, episode)
+    }
+
+    private fun fetchStreamsFromAddon(
+        mediaType: String,
+        streamId: String,
+        imdbId: String,
+        target: EpisodeTarget
+    ) {
+        fetchJob?.cancel()
+        activeStreamId = streamId
+
         _uiState.value = StreamUiState(
             badgeType = StatusBadgeType.LOADING,
             badgeText = "Cargando",
@@ -146,19 +206,25 @@ class OverlayActivity : FragmentActivity() {
             )
 
             result.onSuccess { fetched ->
-                if (fetched.isEmpty()) {
+                val filtered = filterAndRankStreams(fetched, mediaType, target)
+                if (filtered.isEmpty()) {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
                         badgeText = "Sin fuentes",
-                        statusDetail = "El addon no devolvió streams para $currentTitle.",
+                        statusDetail = "Sin streams válidos para $currentTitle.",
                         isPlayEnabled = false
                     )
                 } else {
-                    val mapped = mapStreams(fetched, mediaType)
+                    val mapped = mapStreams(filtered, mediaType)
+                    val epLabel = if (target.season != null && target.episode != null) {
+                        " · S${target.season.toString().padStart(2, '0')}E${target.episode.toString().padStart(2, '0')}"
+                    } else {
+                        ""
+                    }
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.READY,
                         badgeText = "Ready",
-                        statusDetail = "${mapped.size} fuente(s) para $currentTitle",
+                        statusDetail = "${mapped.size} fuente(s)$epLabel para $currentTitle",
                         sources = mapped,
                         selectedSourceId = mapped.first().id,
                         isPlayEnabled = true
@@ -176,6 +242,69 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
+    private fun filterAndRankStreams(
+        fetched: List<AddonStream>,
+        mediaType: String,
+        target: EpisodeTarget
+    ): List<AddonStream> {
+        val junkRegex = Regex("""\b(cam|ts|telesync|hdcam|trailer|sample|promo)\b""", RegexOption.IGNORE_CASE)
+        val sxxExxRegex = Regex("""\bS(\d{1,2})[\s._-]*E(\d{1,3})\b""", RegexOption.IGNORE_CASE)
+        val xRegex = Regex("""\b(\d{1,2})x(\d{1,3})\b""", RegexOption.IGNORE_CASE)
+        val packRegex = Regex("""\b(complete\s*season|season\s*\d+\s*pack|batch|disc\s*\d+)\b""", RegexOption.IGNORE_CASE)
+
+        val candidates = fetched.filter { stream ->
+            val label = "${stream.title} ${stream.quality} ${stream.url}"
+            if (stream.url.isBlank()) return@filter false
+            if (junkRegex.containsMatchIn(label)) return@filter false
+
+            if (mediaType == "series" && target.season != null && target.episode != null) {
+                val matchSxx = sxxExxRegex.find(label)
+                val matchX = xRegex.find(label)
+                val season = matchSxx?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: matchX?.groupValues?.getOrNull(1)?.toIntOrNull()
+                val episode = matchSxx?.groupValues?.getOrNull(2)?.toIntOrNull()
+                    ?: matchX?.groupValues?.getOrNull(2)?.toIntOrNull()
+
+                // Excluir especiales (S00) si pedimos temporada regular
+                if (season == 0 && target.season != 0) return@filter false
+
+                // Si el título trae temporada/episodio explícito, exigir coincidencia exacta
+                if (season != null && episode != null) {
+                    if (season != target.season || episode != target.episode) return@filter false
+                } else if (packRegex.containsMatchIn(label)) {
+                    // Evitar packs genéricos sin episodio identificable
+                    return@filter false
+                }
+            }
+            true
+        }
+
+        val pool = candidates.ifEmpty { fetched.filter { it.url.isNotBlank() } }
+
+        return pool.sortedByDescending { stream ->
+            val label = "${stream.title} ${stream.quality}".lowercase(Locale.ROOT)
+            var score = 0
+
+            if (mediaType == "series" && target.season != null && target.episode != null) {
+                val sTag = "s${target.season.toString().padStart(2, '0')}e${target.episode.toString().padStart(2, '0')}"
+                if (label.contains(sTag)) score += 120
+            }
+
+            if (label.contains("2160p") || label.contains("4k")) score += 60
+            else if (label.contains("1080p")) score += 45
+            else if (label.contains("720p")) score += 20
+
+            if (label.contains("rd+") || label.contains("ad+") || label.contains("tb+") || label.contains("cached")) {
+                score += 35
+            }
+            if (label.contains("hevc") || label.contains("x265") || label.contains("h264") || label.contains("x264")) {
+                score += 15
+            }
+            if (junkRegex.containsMatchIn(label)) score -= 200
+            score
+        }
+    }
+
     private fun mapStreams(fetched: List<AddonStream>, mediaType: String): List<StreamSourceItem> {
         return fetched.mapIndexed { index, item ->
             StreamSourceItem(
@@ -184,7 +313,7 @@ class OverlayActivity : FragmentActivity() {
                 releaseTitle = item.title,
                 quality = item.quality,
                 sizeLabel = "Stream",
-                audioLabel = mediaType.uppercase(),
+                audioLabel = mediaType.uppercase(Locale.ROOT),
                 streamUrl = item.url
             )
         }
@@ -200,7 +329,7 @@ class OverlayActivity : FragmentActivity() {
                 playButton.isEnabled = state.isPlayEnabled
                 playButton.alpha = if (state.isPlayEnabled) 1.0f else 0.45f
 
-                if (state.isPlayEnabled) {
+                if (state.isPlayEnabled && !playButton.hasFocus()) {
                     playButton.requestFocus()
                 }
             }
@@ -238,7 +367,19 @@ class OverlayActivity : FragmentActivity() {
 
         if (!current.isPlayEnabled) return
 
+        val now = SystemClock.elapsedRealtime()
+        if (isLaunchingPlayer) return
+        if (chosen.streamUrl == lastLaunchedUrl && (now - lastLaunchedAtMs) < PLAYER_COOLDOWN_MS) {
+            Log.d(TAG, "Lanzamiento duplicado bloqueado para ${chosen.streamUrl}")
+            return
+        }
+
+        isLaunchingPlayer = true
+        lastLaunchedUrl = chosen.streamUrl
+        lastLaunchedAtMs = now
+
         val playerIntent = Intent(this, PlayerActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(PlayerActivity.EXTRA_STREAM_URL, chosen.streamUrl)
             putExtra(PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle.ifBlank { currentTitle })
         }
