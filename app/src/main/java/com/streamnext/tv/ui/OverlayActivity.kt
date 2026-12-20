@@ -362,21 +362,50 @@ private val addonLabel: String by lazy {
         }
     }
 
-    private fun openSeasonPicker() {
+private fun openSeasonPicker() {
     val seriesKey = lockedSeriesKey ?: currentTitle.ifBlank { return }
-    val seasons = listOf(1, 2, 3) // Reemplaza por las claves reales de tu caché/meta si ya las tienes
-    val labels = seasons.map { "Temporada $it" }.toTypedArray()
+    val discovered = episodesBySeason.keys.filter { it > 0 }.sorted()
+    val seasons = if (discovered.isNotEmpty()) {
+        (discovered + currentSeason).distinct().sorted()
+    } else {
+        (1..maxOf(3, currentSeason)).toList()
+    }
+    val labels = seasons.map { "Temporada $it" }
     val checked = seasons.indexOf(currentSeason).coerceAtLeast(0)
 
-    android.app.AlertDialog.Builder(this)
-        .setTitle("Temporadas · $seriesKey")
-        .setSingleChoiceItems(labels, checked) { dialog, which ->
-            currentSeason = seasons[which]
+    val popup = android.widget.ListPopupWindow(this).apply {
+        anchorView = seasonSelector
+        setAdapter(
+            android.widget.ArrayAdapter(
+                this@OverlayActivity,
+                android.R.layout.simple_list_item_1,
+                labels
+            )
+        )
+        width = seasonSelector.width.coerceAtLeast(260)
+        isModal = true
+        setOnItemClickListener { _, _, position, _ ->
+            currentSeason = seasons[position]
             seasonSelector.text = "Temporada $currentSeason • ▾"
-            dialog.dismiss()
-            // Aquí dispara la carga de episodios/fuentes de currentSeason sin cambiar lockedSeriesKey
+            dismiss()
+
+            val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
+            activeStreamId = null
+            lastIncomingUri = null
+            initialFocusApplied = false
+            fetchStreamsFromAddon(
+                mediaType = "series",
+                streamId = nextStreamId,
+                imdbId = seriesKey,
+                target = EpisodeTarget(currentSeason, currentEpisode)
+            )
         }
-        .show()
+    }
+    popup.show()
+    popup.listView?.post {
+        popup.listView?.setSelection(checked)
+        popup.listView?.requestFocus()
+    }
 }
 
     private fun renderStatusChip(type: StatusBadgeType, text: String) {
