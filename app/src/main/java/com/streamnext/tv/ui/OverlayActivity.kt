@@ -69,36 +69,45 @@ class OverlayActivity : FragmentActivity() {
         val episode: Int?
     )
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_stream_sidebar)
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    setContentView(R.layout.activity_stream_sidebar)
 
-        statusChip = findViewById(R.id.tv_status_chip)
-        statusSubtitle = findViewById(R.id.tv_status_subtitle)
-        sourcesRecyclerView = findViewById(R.id.rv_sources)
-        playButton = findViewById(R.id.btn_play)
+    statusChip = findViewById(R.id.tv_status_chip)
+    statusSubtitle = findViewById(R.id.tv_status_subtitle)
+    seasonSelector = findViewById(R.id.btn_season_selector)
+    episodeSelector = findViewById(R.id.btn_episode_selector)
+    sourcesRecyclerView = findViewById(R.id.rv_sources)
+    playButton = findViewById(R.id.btn_play)
 
-        sourceAdapter = SourceAdapter { selectedItem ->
-            _uiState.value = _uiState.value.copy(
-                selectedSourceId = selectedItem.id,
-                statusDetail = "Seleccionado: ${selectedItem.quality} · ${selectedItem.sourceName}"
-            )
-        }
-
-        sourcesRecyclerView.layoutManager = LinearLayoutManager(this)
-        sourcesRecyclerView.adapter = sourceAdapter
-
-        playButton.setOnClickListener { launchSelectedSource() }
-
-        observeState()
-        routeIncomingIntent(intent)
+    sourceAdapter = SourceAdapter { selectedItem ->
+        _uiState.value = _uiState.value.copy(
+            selectedSourceId = selectedItem.id,
+            statusDetail = "Seleccionado: ${selectedItem.quality} · ${selectedItem.sourceName}"
+        )
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        routeIncomingIntent(intent)
+    sourcesRecyclerView.apply {
+        layoutManager = LinearLayoutManager(this@OverlayActivity)
+        adapter = sourceAdapter
+        itemAnimator = null
+        isFocusable = false
+        descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
     }
+
+    seasonSelector.setOnClickListener { openSeasonPicker() }
+    episodeSelector.setOnClickListener { openEpisodePicker() }
+    playButton.setOnClickListener { launchSelectedSource() }
+
+    observeState()
+    routeIncomingIntent(intent, isNewIntent = false)
+}
+
+override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    routeIncomingIntent(intent, isNewIntent = true)
+}
 
     override fun onResume() {
         super.onResume()
