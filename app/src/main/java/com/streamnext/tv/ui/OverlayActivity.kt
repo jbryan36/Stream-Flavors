@@ -15,7 +15,7 @@ import com.streamnext.tv.R
 import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.WatchNextConfigReader
-//import com.streamnext.tv.player.PlayerActivity
+import com.streamnext.tv.ui.PlayerActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
