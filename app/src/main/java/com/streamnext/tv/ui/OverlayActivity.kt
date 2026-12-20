@@ -157,7 +157,19 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
-        val streamId = if (mediaType == "series" && !rawId.contains(":")) {
+        val streamId = val hasEpisodeSuffix = rawId.contains(":")
+val streamId = if (mediaType == "series" && !hasEpisodeSuffix) {
+    imdbBase
+} else {
+    rawId
+}
+
+val target = if (mediaType == "series" && hasEpisodeSuffix) {
+    parseEpisodeTarget(mediaType, streamId)
+} else {
+    EpisodeTarget(season = null, episode = null)
+}
+ {
             "$imdbBase:1:1"
         } else {
             rawId
