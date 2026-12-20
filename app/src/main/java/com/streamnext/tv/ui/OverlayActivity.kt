@@ -393,16 +393,18 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
-        isLaunchingPlayer = true
-        lastLaunchedUrl = chosen.streamUrl
-        lastLaunchedAtMs = now
+           isLaunchingPlayer = true
+           lastLaunchedUrl = chosen.streamUrl
+           lastLaunchedAtMs = now
 
         val playerIntent = Intent(this, PlayerActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(PlayerActivity.EXTRA_STREAM_URL, chosen.streamUrl)
             putExtra(PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle.ifBlank { currentTitle })
         }
-        startActivity(playerIntent)
+            startActivity(playerIntent)
+            finish()
+
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
