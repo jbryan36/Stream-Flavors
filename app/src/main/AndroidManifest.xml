@@ -61,9 +61,9 @@
 
         <!-- Reproductor integrado Media3 / ExoPlayer -->
         <activity
-            android:name=".player.PlayerActivity"
+            android:name=".ui.PlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|uiMode"
-            android:exported="true"
+            android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
     </application>
