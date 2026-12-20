@@ -113,33 +113,25 @@ class SingleAddonResolver(
         val streamsArray = root.optJSONArray("streams") ?: return emptyList()
         val results = mutableListOf<AddonStream>()
 
-        val name = obj.optString("name").trim()
-        val description = obj.optString("description").trim()
-        val rawTitle = obj.optString("title").trim()
-        val hints = obj.optJSONObject("behaviorHints")
-        val filename = hints?.optString("filename")?.trim().orEmpty()
-        val fileIdx = if (obj.has("fileIdx") && !obj.isNull("fileIdx")) obj.optInt("fileIdx", -1).takeIf { it >= 0 } else null
-
-        val title = rawTitle
-            .ifBlank { description }
-            .ifBlank { name.ifBlank { "Fuente ${i + 1}" } }
-
-        val combinedForQuality = "$name $title $filename"
-        val quality = extractQualityLabel(combinedForQuality)
-
         for (i in 0 until streamsArray.length()) {
             val obj = streamsArray.optJSONObject(i) ?: continue
             val directUrl = obj.optString("url").trim()
             if (directUrl.isBlank()) continue
 
             val name = obj.optString("name").trim()
-            val title = obj.optString("title")
-                .ifBlank { obj.optString("description") }
-                .trim()
+            val description = obj.optString("description").trim()
+            val rawTitle = obj.optString("title").trim()
+            val hints = obj.optJSONObject("behaviorHints")
+            val filename = hints?.optString("filename")?.trim().orEmpty()
+            val fileIdx = if (obj.has("fileIdx") && !obj.isNull("fileIdx")) obj.optInt("fileIdx", -1).takeIf { it >= 0 } else null
+
+            val title = rawTitle
+                .ifBlank { description }
                 .ifBlank { name.ifBlank { "Fuente ${i + 1}" } }
 
-            val quality = extractQualityLabel("$name $title")
-
+            val combinedForQuality = "$name $title $filename"
+            val quality = extractQualityLabel(combinedForQuality)
+        
             results.add(
                 AddonStream(
                     id = "stremio-$i-${directUrl.hashCode()}",
