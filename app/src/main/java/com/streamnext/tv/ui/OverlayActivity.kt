@@ -54,6 +54,10 @@ class OverlayActivity : FragmentActivity() {
     private lateinit var playButton: Button
     private lateinit var sourceAdapter: SourceAdapter
 
+    private lateinit var seasonSelector: Button
+    private var lockedSeriesKey: String? = null
+    private var currentSeason: Int = 1
+    
     private var currentTitle: String = ""
     private var fetchJob: Job? = null
 
@@ -74,6 +78,8 @@ class OverlayActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_stream_sidebar)
 
+        seasonSelector = findViewById(R.id.btn_season_selector)
+        seasonSelector.setOnClickListener { openSeasonPicker() }
         statusChip = findViewById(R.id.tv_status_chip)
         statusSubtitle = findViewById(R.id.tv_status_subtitle)
         sourcesRecyclerView = findViewById(R.id.rv_sources)
@@ -341,6 +347,23 @@ class OverlayActivity : FragmentActivity() {
             }
         }
     }
+
+    private fun openSeasonPicker() {
+    val seriesKey = lockedSeriesKey ?: currentTitle.ifBlank { return }
+    val seasons = listOf(1, 2, 3) // Reemplaza por las claves reales de tu caché/meta si ya las tienes
+    val labels = seasons.map { "Temporada $it" }.toTypedArray()
+    val checked = seasons.indexOf(currentSeason).coerceAtLeast(0)
+
+    android.app.AlertDialog.Builder(this)
+        .setTitle("Temporadas · $seriesKey")
+        .setSingleChoiceItems(labels, checked) { dialog, which ->
+            currentSeason = seasons[which]
+            seasonSelector.text = "Temporada $currentSeason • ▾"
+            dialog.dismiss()
+            // Aquí dispara la carga de episodios/fuentes de currentSeason sin cambiar lockedSeriesKey
+        }
+        .show()
+}
 
     private fun renderStatusChip(type: StatusBadgeType, text: String) {
         statusChip.visibility = View.VISIBLE
