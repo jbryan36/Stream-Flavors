@@ -111,7 +111,7 @@ class OverlayActivity : FragmentActivity() {
         isLaunchingPlayer = false
     }
 
-    private fun routeIncomingIntent(incoming: Intent?) {
+    private fun routeIncomingIntent(incoming: Intent?, isNewIntent: Boolean = false) {
         val dataUri = incoming?.data
         if (dataUri == null || !dataUri.scheme.equals("stremio", ignoreCase = true)) {
             Log.w(TAG, "Intent ignorado: se esperaba stremio:// y llegó data=$dataUri")
