@@ -7,7 +7,9 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.ListPopupWindow
 import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -45,6 +47,20 @@ class OverlayActivity : FragmentActivity() {
         )
     }
 
+    private val addonLabel: String by lazy {
+        val config = WatchNextConfigReader.readConfig(
+            context = this,
+            fallbackTmdbKey = "",
+            fallbackAddonUrl = tempAddonUrl
+        )
+        runCatching {
+            android.net.Uri.parse(config.addonUrl).host
+                ?.removePrefix("www.")
+                ?.substringBefore(".")
+                ?.replaceFirstChar { it.uppercase(Locale.ROOT) }
+        }.getOrNull().orEmpty().ifBlank { "Addon" }
+    }
+
     private val _uiState = MutableStateFlow(StreamUiState())
     val uiState: StateFlow<StreamUiState> = _uiState
 
@@ -53,11 +69,14 @@ class OverlayActivity : FragmentActivity() {
     private lateinit var sourcesRecyclerView: RecyclerView
     private lateinit var playButton: Button
     private lateinit var sourceAdapter: SourceAdapter
-
     private lateinit var seasonSelector: Button
+
     private var lockedSeriesKey: String? = null
     private var currentSeason: Int = 1
-    
+    private var currentEpisode: Int = 1
+    private val episodesBySeason = mutableMapOf<Int, MutableSet<Int>>()
+    private var initialFocusApplied: Boolean = false
+
     private var currentTitle: String = ""
     private var fetchJob: Job? = null
 
@@ -111,7 +130,7 @@ class OverlayActivity : FragmentActivity() {
         setIntent(intent)
         routeIncomingIntent(intent, isNewIntent = true)
     }
-    
+
     override fun onResume() {
         super.onResume()
         isLaunchingPlayer = false
@@ -157,20 +176,9 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
-        val streamId = val hasEpisodeSuffix = rawId.contains(":")
-val streamId = if (mediaType == "series" && !hasEpisodeSuffix) {
-    imdbBase
-} else {
-    rawId
-}
-
-val target = if (mediaType == "series" && hasEpisodeSuffix) {
-    parseEpisodeTarget(mediaType, streamId)
-} else {
-    EpisodeTarget(season = null, episode = null)
-}
- {
-            "$imdbBase:1:1"
+        val hasEpisodeSuffix = rawId.contains(":")
+        val streamId = if (mediaType == "series" && !hasEpisodeSuffix) {
+            imdbBase
         } else {
             rawId
         }
@@ -180,7 +188,23 @@ val target = if (mediaType == "series" && hasEpisodeSuffix) {
             return
         }
 
-        val target = parseEpisodeTarget(mediaType, streamId)
+        val target = if (mediaType == "series" && hasEpisodeSuffix) {
+            parseEpisodeTarget(mediaType, streamId)
+        } else {
+            EpisodeTarget(season = null, episode = null)
+        }
+
+        lockedSeriesKey = if (mediaType == "series") imdbBase else null
+        if (target.season != null && target.season > 0) currentSeason = target.season
+        if (target.episode != null && target.episode > 0) currentEpisode = target.episode
+
+        if (mediaType == "series") {
+            seasonSelector.visibility = View.VISIBLE
+            seasonSelector.text = "Temporada $currentSeason • ▾"
+        } else {
+            seasonSelector.visibility = View.GONE
+        }
+
         currentTitle = incoming?.getStringExtra(Intent.EXTRA_TITLE)
             ?.trim()
             ?.takeIf { it.isNotBlank() }
@@ -214,6 +238,7 @@ val target = if (mediaType == "series" && hasEpisodeSuffix) {
     ) {
         fetchJob?.cancel()
         activeStreamId = streamId
+        initialFocusApplied = false
 
         _uiState.value = StreamUiState(
             badgeType = StatusBadgeType.LOADING,
@@ -230,6 +255,7 @@ val target = if (mediaType == "series" && hasEpisodeSuffix) {
             )
 
             result.onSuccess { fetched ->
+                recordAvailableEpisodes(fetched)
                 val filtered = filterAndRankStreams(fetched, mediaType, target)
                 if (filtered.isEmpty()) {
                     _uiState.value = StreamUiState(
@@ -266,6 +292,21 @@ val target = if (mediaType == "series" && hasEpisodeSuffix) {
         }
     }
 
+    private fun recordAvailableEpisodes(streams: List<AddonStream>) {
+        val sxxExx = Regex("""\bS(\d{1,2})[\s._-]*E(\d{1,3})\b""", RegexOption.IGNORE_CASE)
+        val xFmt = Regex("""\b(\d{1,2})x(\d{1,3})\b""", RegexOption.IGNORE_CASE)
+
+        streams.forEach { stream ->
+            val text = "${stream.title} ${stream.quality}"
+            val match = sxxExx.find(text) ?: xFmt.find(text) ?: return@forEach
+            val season = match.groupValues[1].toIntOrNull() ?: return@forEach
+            val episode = match.groupValues[2].toIntOrNull() ?: return@forEach
+            if (season > 0 && episode > 0) {
+                episodesBySeason.getOrPut(season) { mutableSetOf() }.add(episode)
+            }
+        }
+    }
+
     private fun filterAndRankStreams(
         fetched: List<AddonStream>,
         mediaType: String,
@@ -289,21 +330,22 @@ val target = if (mediaType == "series" && hasEpisodeSuffix) {
                 val episode = matchSxx?.groupValues?.getOrNull(2)?.toIntOrNull()
                     ?: matchX?.groupValues?.getOrNull(2)?.toIntOrNull()
 
-                // Excluir especiales (S00) si pedimos temporada regular
                 if (season == 0 && target.season != 0) return@filter false
 
-                // Si el título trae temporada/episodio explícito, exigir coincidencia exacta
                 if (season != null && episode != null) {
                     if (season != target.season || episode != target.episode) return@filter false
                 } else if (packRegex.containsMatchIn(label)) {
-                    // Evitar packs genéricos sin episodio identificable
                     return@filter false
                 }
             }
             true
         }
 
-        val pool = candidates.ifEmpty { fetched.filter { it.url.isNotBlank() } }
+        val pool = if (mediaType == "series" && target.season != null && target.episode != null) {
+            candidates
+        } else {
+            candidates.ifEmpty { fetched.filter { it.url.isNotBlank() } }
+        }
 
         return pool.sortedByDescending { stream ->
             val label = "${stream.title} ${stream.quality}".lowercase(Locale.ROOT)
@@ -329,20 +371,6 @@ val target = if (mediaType == "series" && hasEpisodeSuffix) {
         }
     }
 
-private val addonLabel: String by lazy {
-    val config = WatchNextConfigReader.readConfig(
-        context = this,
-        fallbackTmdbKey = "",
-        fallbackAddonUrl = tempAddonUrl
-    )
-    runCatching {
-        android.net.Uri.parse(config.addonUrl).host
-            ?.removePrefix("www.")
-            ?.substringBefore(".")
-            ?.replaceFirstChar { it.uppercase(Locale.ROOT) }
-    }.getOrNull().orEmpty().ifBlank { "Addon" }
-}
-
     private fun mapStreams(fetched: List<AddonStream>, mediaType: String): List<StreamSourceItem> {
         return fetched.mapIndexed { index, item ->
             StreamSourceItem(
@@ -367,58 +395,60 @@ private val addonLabel: String by lazy {
                 playButton.isEnabled = state.isPlayEnabled
                 playButton.alpha = if (state.isPlayEnabled) 1.0f else 0.45f
 
-                if (state.isPlayEnabled && !playButton.hasFocus()) {
-                    playButton.requestFocus()
+                if (state.badgeType == StatusBadgeType.READY && !initialFocusApplied) {
+                    initialFocusApplied = true
+                    sourcesRecyclerView.post {
+                        val firstCard = sourcesRecyclerView.findViewHolderForAdapterPosition(0)?.itemView
+                        if (firstCard != null) {
+                            firstCard.requestFocus()
+                        } else if (state.isPlayEnabled) {
+                            playButton.requestFocus()
+                        }
+                    }
                 }
             }
         }
     }
 
-private fun openSeasonPicker() {
-    val seriesKey = lockedSeriesKey ?: currentTitle.ifBlank { return }
-    val discovered = episodesBySeason.keys.filter { it > 0 }.sorted()
-    val seasons = if (discovered.isNotEmpty()) {
-        (discovered + currentSeason).distinct().sorted()
-    } else {
-        (1..maxOf(3, currentSeason)).toList()
-    }
-    val labels = seasons.map { "Temporada $it" }
-    val checked = seasons.indexOf(currentSeason).coerceAtLeast(0)
+    private fun openSeasonPicker() {
+        val seriesKey = lockedSeriesKey ?: currentTitle.ifBlank { return }
+        val discovered = episodesBySeason.keys.filter { season -> season > 0 }.sorted()
+        val seasons = if (discovered.isNotEmpty()) {
+            (discovered + currentSeason).distinct().sorted()
+        } else {
+            (1..maxOf(3, currentSeason)).toList()
+        }
+        val labels = seasons.map { "Temporada $it" }
+        val checked = seasons.indexOf(currentSeason).coerceAtLeast(0)
 
-    val popup = android.widget.ListPopupWindow(this).apply {
-        anchorView = seasonSelector
-        setAdapter(
-            android.widget.ArrayAdapter(
-                this@OverlayActivity,
-                android.R.layout.simple_list_item_1,
-                labels
-            )
-        )
-        width = seasonSelector.width.coerceAtLeast(260)
-        isModal = true
-        setOnItemClickListener { _, _, position, _ ->
-            currentSeason = seasons[position]
-            seasonSelector.text = "Temporada $currentSeason •▾"
-            dismiss()
+        val popup = ListPopupWindow(this).apply {
+            anchorView = seasonSelector
+            setAdapter(ArrayAdapter(this@OverlayActivity, android.R.layout.simple_list_item_1, labels))
+            width = seasonSelector.width.coerceAtLeast(260)
+            isModal = true
+            setOnItemClickListener { _, _, position, _ ->
+                currentSeason = seasons[position]
+                seasonSelector.text = "Temporada $currentSeason • ▾"
+                dismiss()
 
-            val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
-            activeStreamId = null
-            lastIncomingUri = null
-            initialFocusApplied = false
-            fetchStreamsFromAddon(
-                mediaType = "series",
-                streamId = nextStreamId,
-                imdbId = seriesKey,
-                target = EpisodeTarget(currentSeason, currentEpisode)
-            )
+                val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
+                activeStreamId = null
+                lastIncomingUri = null
+                initialFocusApplied = false
+                fetchStreamsFromAddon(
+                    mediaType = "series",
+                    streamId = nextStreamId,
+                    imdbId = seriesKey,
+                    target = EpisodeTarget(currentSeason, currentEpisode)
+                )
+            }
+        }
+        popup.show()
+        popup.listView?.post {
+            popup.listView?.setSelection(checked)
+            popup.listView?.requestFocus()
         }
     }
-    popup.show()
-    popup.listView?.post {
-        popup.listView?.setSelection(checked)
-        popup.listView?.requestFocus()
-    }
-}
 
     private fun renderStatusChip(type: StatusBadgeType, text: String) {
         statusChip.visibility = View.VISIBLE
@@ -471,18 +501,17 @@ private fun openSeasonPicker() {
             return
         }
 
-           isLaunchingPlayer = true
-           lastLaunchedUrl = chosen.streamUrl
-           lastLaunchedAtMs = now
+        isLaunchingPlayer = true
+        lastLaunchedUrl = chosen.streamUrl
+        lastLaunchedAtMs = now
 
         val playerIntent = Intent(this, PlayerActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(PlayerActivity.EXTRA_STREAM_URL, chosen.streamUrl)
             putExtra(PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle.ifBlank { currentTitle })
         }
-            startActivity(playerIntent)
-            finish()
-
+        startActivity(playerIntent)
+        finish()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
