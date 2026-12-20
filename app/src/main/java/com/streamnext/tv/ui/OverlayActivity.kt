@@ -350,16 +350,29 @@ class OverlayActivity : FragmentActivity() {
             StatusBadgeType.LOADING -> {
                 statusChip.isActivated = false
                 statusChip.isPressed = false
+                statusChip.isClickable = false
+                statusChip.isFocusable = false
+                statusChip.setOnClickListener(null)
                 statusChip.setTextColor(0xFF93C5FD.toInt())
             }
             StatusBadgeType.READY -> {
                 statusChip.isActivated = true
                 statusChip.isPressed = false
+                statusChip.isClickable = false
+                statusChip.isFocusable = false
+                statusChip.setOnClickListener(null)
                 statusChip.setTextColor(0xFF6EE7B7.toInt())
             }
             StatusBadgeType.ERROR -> {
                 statusChip.isActivated = false
                 statusChip.isPressed = true
+                statusChip.isClickable = true
+                statusChip.isFocusable = true
+                statusChip.setOnClickListener {
+                    lastIncomingUri = null
+                    activeStreamId = null
+                    routeIncomingIntent(intent, isNewIntent = true)
+                }
                 statusChip.setTextColor(0xFFFCA5A5.toInt())
             }
         }
