@@ -63,7 +63,7 @@
         <activity
             android:name=".player.PlayerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|uiMode"
-            android:exported="false"
+            android:exported="true"
             android:theme="@android:style/Theme.Material.NoActionBar" />
 
     </application>
