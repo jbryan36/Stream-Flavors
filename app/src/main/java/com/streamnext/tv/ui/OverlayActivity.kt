@@ -317,6 +317,20 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
+private val addonLabel: String by lazy {
+    val config = WatchNextConfigReader.readConfig(
+        context = this,
+        fallbackTmdbKey = "",
+        fallbackAddonUrl = tempAddonUrl
+    )
+    runCatching {
+        android.net.Uri.parse(config.addonUrl).host
+            ?.removePrefix("www.")
+            ?.substringBefore(".")
+            ?.replaceFirstChar { it.uppercase(Locale.ROOT) }
+    }.getOrNull().orEmpty().ifBlank { "Addon" }
+}
+
     private fun mapStreams(fetched: List<AddonStream>, mediaType: String): List<StreamSourceItem> {
         return fetched.mapIndexed { index, item ->
             StreamSourceItem(
