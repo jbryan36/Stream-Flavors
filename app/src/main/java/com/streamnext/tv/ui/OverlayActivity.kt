@@ -321,7 +321,7 @@ class OverlayActivity : FragmentActivity() {
         return fetched.mapIndexed { index, item ->
             StreamSourceItem(
                 id = item.id.ifBlank { "stream-$index" },
-                sourceName = addonlabel,
+                sourceName = addonLabel,
                 releaseTitle = item.title,
                 quality = item.quality,
                 sizeLabel = "",
