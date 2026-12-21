@@ -26,6 +26,15 @@ class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private var currentUrl: String = ""
 
+    private var playerView: PlayerView? = null
+    private val resizeModes = intArrayOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT,
+        AspectRatioFrameLayout.RESIZE_MODE_FILL,
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    )
+    private val resizeNames = arrayOf("Ajustar", "Estirar", "Zoom")
+    private var resizeIndex = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
