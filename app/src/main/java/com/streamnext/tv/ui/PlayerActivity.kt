@@ -263,15 +263,16 @@ class PlayerActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     val target = (exo.currentPosition + 10_000L).coerceAtMost(
                         exo.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-                        }
-KeyEvent.KEYCODE_DPAD_LEFT -> {
-exo.seekTo((exo.currentPosition - 10_000L).coerceAtLeast(0L))
-return true
-}
-}
-}
-return super.onKeyDown(keyCode, event)
-}
+                        )
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    exo.seekTo((exo.currentPosition - 10_000L).coerceAtLeast(0L))
+                    return true
+                   }
+               }
+          }
+              return super.onKeyDown(keyCode, event)
+       }
 override fun onStop() {
 super.onStop()
 player?.pause()
