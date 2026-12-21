@@ -4,5 +4,8 @@ data class AddonStream(
     val id: String,
     val title: String,
     val quality: String = "HD",
-    val url: String
+    val url: String,
+    val sizeLabel: String = "",
+    val audioLabel: String = ""
 )
+
