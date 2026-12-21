@@ -404,8 +404,8 @@ class OverlayActivity : FragmentActivity() {
                 sourceName = addonLabel,
                 releaseTitle = item.title,
                 quality = item.quality,
-                sizeLabel = " ",
-                audioLabel = " ",
+                sizeLabel = "",
+                audioLabel = "",
                 streamUrl = item.url
             )
         }
