@@ -1,6 +1,7 @@
 package com.streamnext.tv.data
 
 import org.json.JSONObject
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -8,6 +9,17 @@ import java.net.URLEncoder
 class TmdbClient(apiKey: String) {
 
     private val apiKey = apiKey.trim()
+
+    fun tmdbIdFromImdb(imdbId: String): Long? {
+        val cleanId = imdbId.trim()
+        if (cleanId.isBlank()) return null
+        val body = JSONObject(
+            get("$API/find/${enc(cleanId)}?api_key=${enc(apiKey)}&external_source=imdb_id")
+        )
+        val tv = body.optJSONArray("tv_results") ?: return null
+        val first = tv.optJSONObject(0) ?: return null
+        return first.optLong("id").takeIf { it > 0 }
+    }
 
     fun seriesEpisodes(tmdbId: Long): List<SeriesMetaClient.Episode> {
         val seasonsJson = JSONObject(get("$API/tv/$tmdbId?api_key=${enc(apiKey)}"))
@@ -37,7 +49,7 @@ class TmdbClient(apiKey: String) {
         }
         try {
             val status = conn.responseCode
-            if (status !in 200..299) throw java.io.IOException("TMDB HTTP $status")
+            if (status !in 200..299) throw IOException("TMDB HTTP $status")
             return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             conn.disconnect()
