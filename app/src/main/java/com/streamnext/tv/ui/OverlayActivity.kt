@@ -253,7 +253,7 @@ class OverlayActivity : FragmentActivity() {
                 if (key.length >= 10) {
                     eps = withContext(Dispatchers.IO) {
                         val client = TmdbClient(key)
-                        val tmdbId = client.tmdbIdFromImdb(imdbId)
+                        val tmdbId:long? = client.tmdbIdFromImdb(imdbId)
                         if (tmdbId != null) client.seriesEpisodes(tmdbId) else emptyList()
                     }
                 }
