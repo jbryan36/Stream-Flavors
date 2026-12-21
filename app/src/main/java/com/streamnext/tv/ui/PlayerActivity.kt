@@ -14,20 +14,18 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
-import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
-import androidx.media3.common.listen
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import kotlinx.coroutines.launch
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
@@ -51,6 +49,12 @@ class PlayerActivity : ComponentActivity() {
     private val resizeNames = arrayOf("Ajustar", "Estirar", "Zoom")
     private var resizeIndex = 0
 
+    private val playerListener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            Log.e(TAG, "Error (${error.errorCodeName}): ${error.message}", error)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -61,29 +65,28 @@ class PlayerActivity : ComponentActivity() {
             return
         }
 
-        // 1. Contenedor principal
         val rootLayout = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
 
-        // 2. Reproductor
         val view = PlayerView(this).apply {
             keepScreenOn = true
             useController = true
             setShowSubtitleButton(true)
-            setShowSettingsButton(true)
         }
         this.playerView = view
-        rootLayout.addView(view, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
+        rootLayout.addView(
+            view,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
 
-        // 3. Botones flotantes arriba a la derecha (Zoom y Pistas)
         controlsOverlay = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(32, 32, 32, 32)
-            visibility = View.GONE // Se muestran junto con los controles del reproductor
+            visibility = View.GONE
         }
 
         val btnResize = createOverlayButton("Pantalla: Ajustar") { button ->
@@ -105,11 +108,10 @@ class PlayerActivity : ComponentActivity() {
         }
         rootLayout.addView(controlsOverlay, overlayParams)
 
-        // Sincronizar visibilidad de nuestros botones con la barra de controles de ExoPlayer
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
             controlsOverlay.visibility = visibility
             if (visibility == View.VISIBLE) {
-                btnResize.requestFocus() // Enfocar el botón automáticamente en TV
+                btnResize.requestFocus()
             }
         })
 
@@ -117,7 +119,6 @@ class PlayerActivity : ComponentActivity() {
 
         val exoPlayer = createPlayer(view)
         player = exoPlayer
-        observePlayerEvents(exoPlayer)
         loadMedia(streamUrl, forceReload = true)
     }
 
@@ -125,16 +126,15 @@ class PlayerActivity : ComponentActivity() {
         return Button(this).apply {
             this.text = text
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#99000000")) // Fondo negro semitransparente
+            setBackgroundColor(Color.parseColor("#99000000"))
             isFocusable = true
             isFocusableInTouchMode = false
-            val params = LinearLayout.LayoutParams(
+            layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 marginStart = 16
             }
-            layoutParams = params
             setOnClickListener { onClick(this) }
         }
     }
@@ -147,14 +147,12 @@ class PlayerActivity : ComponentActivity() {
         Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
     }
 
-    // Diálogo nativo compatible con TV para elegir Pistas de Audio y Subtítulos
     private fun showTrackSelectorDialog() {
         val exo = player ?: return
         val tracks = exo.currentTracks
         val trackNames = mutableListOf<String>()
         val trackActions = mutableListOf<() -> Unit>()
 
-        // Opción para desactivar subtítulos
         trackNames.add("Subtítulos: Desactivados")
         trackActions.add {
             exo.trackSelectionParameters = exo.trackSelectionParameters
@@ -163,7 +161,6 @@ class PlayerActivity : ComponentActivity() {
                 .build()
         }
 
-        // Recorrer pistas disponibles (Audio y Texto/Subtítulos)
         for (group in tracks.groups) {
             val type = group.type
             if (type == C.TRACK_TYPE_AUDIO || type == C.TRACK_TYPE_TEXT) {
@@ -199,17 +196,6 @@ class PlayerActivity : ComponentActivity() {
             .show()
     }
 
-    private fun observePlayerEvents(exoPlayer: ExoPlayer) {
-        lifecycleScope.launch {
-            exoPlayer.listen { events ->
-                if (events.contains(Player.EVENT_PLAYER_ERROR)) {
-                    val error = exoPlayer.playerError
-                    Log.e(TAG, "Error (${error?.errorCodeName}): ${error?.message}", error)
-                }
-            }
-        }
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -236,6 +222,7 @@ class PlayerActivity : ComponentActivity() {
             .build()
             .also { exo ->
                 exo.setAudioAttributes(audioAttributes, true)
+                exo.addListener(playerListener)
                 playerView.player = exo
             }
     }
@@ -263,28 +250,34 @@ class PlayerActivity : ComponentActivity() {
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     val target = (exo.currentPosition + 10_000L).coerceAtMost(
                         exo.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-                        )
+                    )
+                    exo.seekTo(target)
+                    return true
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT -> {
                     exo.seekTo((exo.currentPosition - 10_000L).coerceAtLeast(0L))
                     return true
-                   }
-               }
-          }
-              return super.onKeyDown(keyCode, event)
-       }
-override fun onStop() {
-super.onStop()
-player?.pause()
-}
-override fun onDestroy() {
-releasePlayer()
-super.onDestroy()
-}
-private fun releasePlayer() {
-player?.release()
-player = null
-playerView?.player = null
-currentUrl = ""
-}
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        player?.pause()
+    }
+
+    override fun onDestroy() {
+        releasePlayer()
+        super.onDestroy()
+    }
+
+    private fun releasePlayer() {
+        player?.removeListener(playerListener)
+        player?.release()
+        player = null
+        playerView?.player = null
+        currentUrl = ""
+    }
 }
