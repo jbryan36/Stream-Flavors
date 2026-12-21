@@ -92,8 +92,9 @@ class PlayerActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(32, 32, 32, 32)
             visibility = View.GONE
-            descendantFocusability = LinearLayout.AFTER_DESCENDANTS
-        }
+            descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+       }
+
 
         btnResize = createOverlayButton("Pantalla: Ajustar") { button ->
             cycleResizeMode(button)
