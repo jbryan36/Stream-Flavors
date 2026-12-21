@@ -3,6 +3,7 @@ package com.streamnext.tv.ui
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
@@ -37,9 +38,12 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private var player: ExoPlayer? = null
+    private var trackSelector: DefaultTrackSelector? = null
     private var currentUrl: String = ""
     private var playerView: PlayerView? = null
     private lateinit var controlsOverlay: LinearLayout
+    private lateinit var btnResize: Button
+    private lateinit var btnTracks: Button
 
     private val resizeModes = intArrayOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT,
@@ -73,6 +77,7 @@ class PlayerActivity : ComponentActivity() {
             keepScreenOn = true
             useController = true
             setShowSubtitleButton(true)
+            controllerShowTimeoutMs = 4500
         }
         this.playerView = view
         rootLayout.addView(
@@ -87,13 +92,14 @@ class PlayerActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(32, 32, 32, 32)
             visibility = View.GONE
+            descendantFocusability = LinearLayout.AFTER_DESCENDANTS
         }
 
-        val btnResize = createOverlayButton("Pantalla: Ajustar") { button ->
+        btnResize = createOverlayButton("Pantalla: Ajustar") { button ->
             cycleResizeMode(button)
         }
 
-        val btnTracks = createOverlayButton("Audio / Subs") {
+        btnTracks = createOverlayButton("Audio / Subs") {
             showTrackSelectorDialog()
         }
 
@@ -111,7 +117,8 @@ class PlayerActivity : ComponentActivity() {
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
             controlsOverlay.visibility = visibility
             if (visibility == View.VISIBLE) {
-                btnResize.requestFocus()
+                applyTvButtonStyle(btnResize, selected = resizeIndex != 0)
+                applyTvButtonStyle(btnTracks, selected = false)
             }
         })
 
@@ -125,8 +132,8 @@ class PlayerActivity : ComponentActivity() {
     private fun createOverlayButton(text: String, onClick: (Button) -> Unit): Button {
         return Button(this).apply {
             this.text = text
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#99000000"))
+            textSize = 14f
+            setPadding(24, 14, 24, 14)
             isFocusable = true
             isFocusableInTouchMode = false
             layoutParams = LinearLayout.LayoutParams(
@@ -135,15 +142,61 @@ class PlayerActivity : ComponentActivity() {
             ).apply {
                 marginStart = 16
             }
+            applyTvButtonStyle(this, selected = false)
+            setOnFocusChangeListener { v, _ ->
+                val btn = v as Button
+                val isResize = btn == btnResize
+                applyTvButtonStyle(btn, selected = isResize && resizeIndex != 0)
+                btn.animate().scaleX(if (btn.isFocused) 1.06f else 1.0f)
+                    .scaleY(if (btn.isFocused) 1.06f else 1.0f)
+                    .setDuration(120)
+                    .start()
+            }
             setOnClickListener { onClick(this) }
         }
     }
 
+    private fun applyTvButtonStyle(button: Button, selected: Boolean) {
+        val bg = GradientDrawable().apply {
+            cornerRadius = 14f
+            setColor(
+                when {
+                    button.isFocused -> Color.parseColor("#F2FFFFFF")
+                    selected -> Color.parseColor("#CC1D4ED8")
+                    else -> Color.parseColor("#A6111827")
+                }
+            )
+            setStroke(
+                if (button.isFocused) 4 else 2,
+                if (button.isFocused) Color.WHITE else Color.parseColor("#66FFFFFF")
+            )
+        }
+        button.background = bg
+        button.setTextColor(if (button.isFocused) Color.BLACK else Color.WHITE)
+    }
+
     private fun cycleResizeMode(button: Button? = null) {
+        val view = playerView ?: return
         resizeIndex = (resizeIndex + 1) % resizeModes.size
-        playerView?.resizeMode = resizeModes[resizeIndex]
+        val mode = resizeModes[resizeIndex]
+
+        view.resizeMode = mode
+        when (mode) {
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> {
+                view.scaleX = 1.18f
+                view.scaleY = 1.18f
+            }
+            else -> {
+                view.scaleX = 1.0f
+                view.scaleY = 1.0f
+            }
+        }
+        view.requestLayout()
+        view.invalidate()
+
         val label = "Pantalla: ${resizeNames[resizeIndex]}"
         button?.text = label
+        applyTvButtonStyle(btnResize, selected = resizeIndex != 0)
         Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
     }
 
@@ -157,8 +210,10 @@ class PlayerActivity : ComponentActivity() {
         trackActions.add {
             exo.trackSelectionParameters = exo.trackSelectionParameters
                 .buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .build()
+            Toast.makeText(this, "Subtítulos desactivados", Toast.LENGTH_SHORT).show()
         }
 
         for (group in tracks.groups) {
@@ -167,7 +222,7 @@ class PlayerActivity : ComponentActivity() {
                 val typeLabel = if (type == C.TRACK_TYPE_AUDIO) "Audio" else "Subtítulos"
                 for (i in 0 until group.length) {
                     val format = group.getTrackFormat(i)
-                    val lang = format.language ?: "Desconocido"
+                    val lang = format.language ?: "und"
                     val label = format.label ?: "Pista ${i + 1}"
                     val selectedMark = if (group.isTrackSelected(i)) " ✓" else ""
 
@@ -175,9 +230,15 @@ class PlayerActivity : ComponentActivity() {
                     trackActions.add {
                         exo.trackSelectionParameters = exo.trackSelectionParameters
                             .buildUpon()
+                            .clearOverridesOfType(type)
                             .setTrackTypeDisabled(type, false)
                             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
                             .build()
+                        val badgeLang = if (type == C.TRACK_TYPE_AUDIO) lang else null
+                        if (badgeLang != null) {
+                            btnTracks.text = "Audio: $badgeLang"
+                        }
+                        Toast.makeText(this, "Aplicando $typeLabel: $label", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -209,16 +270,24 @@ class PlayerActivity : ComponentActivity() {
         val renderersFactory = DefaultRenderersFactory(this).apply {
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         }
-        val trackSelector = DefaultTrackSelector(this).apply {
-            setParameters(buildUponParameters().setIgnoredTextSelectionFlags(0))
+        val selector = DefaultTrackSelector(this).apply {
+            setParameters(
+                buildUponParameters()
+                    .setIgnoredTextSelectionFlags(0)
+                    .setSelectUndeterminedTextLanguage(true)
+            )
         }
+        trackSelector = selector
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
         return ExoPlayer.Builder(this, renderersFactory)
-            .setTrackSelector(trackSelector)
+            .setTrackSelector(selector)
+            .setSeekBackIncrementMs(5_000L)
+            .setSeekForwardIncrementMs(15_000L)
             .build()
             .also { exo ->
                 exo.setAudioAttributes(audioAttributes, true)
@@ -234,6 +303,7 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         currentUrl = url
+        btnTracks.text = "Audio / Subs"
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
         exo.playWhenReady = true
@@ -277,6 +347,7 @@ class PlayerActivity : ComponentActivity() {
         player?.removeListener(playerListener)
         player?.release()
         player = null
+        trackSelector = null
         playerView?.player = null
         currentUrl = ""
     }
