@@ -39,7 +39,8 @@ object WatchNextConfigReader {
                     addonUrl = remoteUrl.ifBlank { fallbackAddonUrl }
                 )
             } ?: WatchNextConfig(fallbackTmdbKey, fallbackAddonUrl)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("WatchNextConfig", "fallo al leer config: ${e.message}")
             WatchNextConfig(fallbackTmdbKey, fallbackAddonUrl)
         }
     }
