@@ -11,18 +11,23 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.ListPopupWindow
 import android.widget.TextView
+import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
 import com.streamnext.tv.data.AddonStream
+import com.streamnext.tv.data.SeriesMetaClient
 import com.streamnext.tv.data.SingleAddonResolver
+import com.streamnext.tv.data.TmdbClient
 import com.streamnext.tv.data.WatchNextConfigReader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class OverlayActivity : FragmentActivity() {
@@ -43,7 +48,7 @@ class OverlayActivity : FragmentActivity() {
         )
         SingleAddonResolver(
             addonBaseUrl = config.addonUrl,
-            tmdbKey = ""
+            tmdbKey = config.tmdbKey
         )
     }
 
@@ -70,11 +75,13 @@ class OverlayActivity : FragmentActivity() {
     private lateinit var playButton: Button
     private lateinit var sourceAdapter: SourceAdapter
     private lateinit var seasonSelector: Button
+    private lateinit var episodeSelector: Button
 
     private var lockedSeriesKey: String? = null
     private var currentSeason: Int = 1
     private var currentEpisode: Int = 1
-    private val episodesBySeason = mutableMapOf<Int, MutableSet<Int>>()
+    private var seriesEpisodes: List<SeriesMetaClient.Episode> = emptyList()
+    private var loadedSeriesId: String? = null
     private var initialFocusApplied: Boolean = false
 
     private var currentTitle: String = ""
@@ -99,6 +106,10 @@ class OverlayActivity : FragmentActivity() {
 
         seasonSelector = findViewById(R.id.btn_season_selector)
         seasonSelector.setOnClickListener { openSeasonPicker() }
+
+        episodeSelector = findViewById(R.id.btn_episode_selector)
+        episodeSelector.setOnClickListener { openEpisodePicker() }
+
         statusChip = findViewById(R.id.tv_status_chip)
         statusSubtitle = findViewById(R.id.tv_status_subtitle)
         sourcesRecyclerView = findViewById(R.id.rv_sources)
@@ -195,14 +206,19 @@ class OverlayActivity : FragmentActivity() {
         }
 
         lockedSeriesKey = if (mediaType == "series") imdbBase else null
+        if (mediaType == "series") loadSeriesEpisodes(imdbBase)
+
         if (target.season != null && target.season > 0) currentSeason = target.season
         if (target.episode != null && target.episode > 0) currentEpisode = target.episode
 
         if (mediaType == "series") {
             seasonSelector.visibility = View.VISIBLE
             seasonSelector.text = "Temporada $currentSeason • ▾"
+            episodeSelector.visibility = View.VISIBLE
+            episodeSelector.text = "EP ${currentEpisode.toString().padStart(2, '0')} • ▾"
         } else {
             seasonSelector.visibility = View.GONE
+            episodeSelector.visibility = View.GONE
         }
 
         currentTitle = incoming?.getStringExtra(Intent.EXTRA_TITLE)
@@ -220,6 +236,32 @@ class OverlayActivity : FragmentActivity() {
             imdbId = imdbBase,
             target = target
         )
+    }
+
+    private fun loadSeriesEpisodes(imdbId: String) {
+        if (loadedSeriesId == imdbId && seriesEpisodes.isNotEmpty()) return
+        lifecycleScope.launch {
+            var eps = withContext(Dispatchers.IO) {
+                runCatching { SeriesMetaClient.episodes(imdbId) }.getOrDefault(emptyList())
+            }
+            if (eps.isEmpty()) {
+                val key = WatchNextConfigReader.readConfig(
+                    context = this@OverlayActivity,
+                    fallbackTmdbKey = "",
+                    fallbackAddonUrl = tempAddonUrl
+                ).tmdbKey
+                if (key.length >= 10) {
+                    eps = withContext(Dispatchers.IO) {
+                        val client = TmdbClient(key)
+                        val tmdbId = client.tmdbIdFromImdb(imdbId)
+                        if (tmdbId != null) client.seriesEpisodes(tmdbId) else emptyList()
+                    }
+                }
+            }
+            seriesEpisodes = eps
+            loadedSeriesId = imdbId
+            Log.d(TAG, "Episodios cargados para $imdbId: ${eps.size}")
+        }
     }
 
     private fun parseEpisodeTarget(mediaType: String, streamId: String): EpisodeTarget {
@@ -255,7 +297,6 @@ class OverlayActivity : FragmentActivity() {
             )
 
             result.onSuccess { fetched ->
-                recordAvailableEpisodes(fetched)
                 val filtered = filterAndRankStreams(fetched, mediaType, target)
                 if (filtered.isEmpty()) {
                     _uiState.value = StreamUiState(
@@ -288,21 +329,6 @@ class OverlayActivity : FragmentActivity() {
                     statusDetail = error.message ?: "Fallo al consultar el addon.",
                     isPlayEnabled = false
                 )
-            }
-        }
-    }
-
-    private fun recordAvailableEpisodes(streams: List<AddonStream>) {
-        val sxxExx = Regex("""\bS(\d{1,2})[\s._-]*E(\d{1,3})\b""", RegexOption.IGNORE_CASE)
-        val xFmt = Regex("""\b(\d{1,2})x(\d{1,3})\b""", RegexOption.IGNORE_CASE)
-
-        streams.forEach { stream ->
-            val text = "${stream.title} ${stream.quality}"
-            val match = sxxExx.find(text) ?: xFmt.find(text) ?: return@forEach
-            val season = match.groupValues[1].toIntOrNull() ?: return@forEach
-            val episode = match.groupValues[2].toIntOrNull() ?: return@forEach
-            if (season > 0 && episode > 0) {
-                episodesBySeason.getOrPut(season) { mutableSetOf() }.add(episode)
             }
         }
     }
@@ -411,13 +437,13 @@ class OverlayActivity : FragmentActivity() {
     }
 
     private fun openSeasonPicker() {
-        val seriesKey = lockedSeriesKey ?: currentTitle.ifBlank { return }
-        val discovered = episodesBySeason.keys.filter { season -> season > 0 }.sorted()
-        val seasons = if (discovered.isNotEmpty()) {
-            (discovered + currentSeason).distinct().sorted()
-        } else {
-            (1..maxOf(3, currentSeason)).toList()
+        val seriesKey = lockedSeriesKey ?: return
+        if (seriesEpisodes.isEmpty()) {
+            Toast.makeText(this, "Cargando temporadas…", Toast.LENGTH_SHORT).show()
+            return
         }
+        val seasons = seriesEpisodes.map { it.season }.distinct().sorted()
+            .ifEmpty { listOf(currentSeason) }
         val labels = seasons.map { "Temporada $it" }
         val checked = seasons.indexOf(currentSeason).coerceAtLeast(0)
 
@@ -429,6 +455,52 @@ class OverlayActivity : FragmentActivity() {
             setOnItemClickListener { _, _, position, _ ->
                 currentSeason = seasons[position]
                 seasonSelector.text = "Temporada $currentSeason • ▾"
+                val seasonEps = seriesEpisodes.filter { it.season == currentSeason }.sortedBy { it.episode }
+                if (seasonEps.none { it.episode == currentEpisode }) {
+                    currentEpisode = seasonEps.firstOrNull()?.episode ?: 1
+                }
+                episodeSelector.text = "EP ${currentEpisode.toString().padStart(2, '0')} • ▾"
+                dismiss()
+
+                val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
+                activeStreamId = null
+                lastIncomingUri = null
+                initialFocusApplied = false
+                fetchStreamsFromAddon(
+                    mediaType = "series",
+                    streamId = nextStreamId,
+                    imdbId = seriesKey,
+                    target = EpisodeTarget(currentSeason, currentEpisode)
+                )
+            }
+        }
+        popup.show()
+        popup.listView?.post {
+            popup.listView?.setSelection(checked)
+            popup.listView?.requestFocus()
+        }
+    }
+
+    private fun openEpisodePicker() {
+        val seriesKey = lockedSeriesKey ?: return
+        if (seriesEpisodes.isEmpty()) {
+            Toast.makeText(this, "Cargando episodios…", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val eps = seriesEpisodes.filter { it.season == currentSeason }.sortedBy { it.episode }
+        if (eps.isEmpty()) return
+
+        val labels = eps.map { "EP ${it.episode.toString().padStart(2, '0')} · ${it.title}" }
+        val checked = eps.indexOfFirst { it.episode == currentEpisode }.coerceAtLeast(0)
+
+        val popup = ListPopupWindow(this).apply {
+            anchorView = episodeSelector
+            setAdapter(ArrayAdapter(this@OverlayActivity, android.R.layout.simple_list_item_1, labels))
+            width = episodeSelector.width.coerceAtLeast(320)
+            isModal = true
+            setOnItemClickListener { _, _, position, _ ->
+                currentEpisode = eps[position].episode
+                episodeSelector.text = "EP ${currentEpisode.toString().padStart(2, '0')} • ▾"
                 dismiss()
 
                 val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
