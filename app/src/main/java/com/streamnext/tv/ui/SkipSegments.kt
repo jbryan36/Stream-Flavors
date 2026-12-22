@@ -30,6 +30,7 @@ object SkipSegments {
         if (identity.isEpisode()) {
             query.append("&season=").append(identity.season).append("&episode=").append(identity.episode)
         }
+    }
         if (durationMs > 0L) {
             query.append("&duration_ms=").append(durationMs)
         }
@@ -62,6 +63,8 @@ object SkipSegments {
         }
         return segments
     }
+}
+                                             }
 
     private fun addSegments(array: JSONArray?, kind: Kind, out: MutableList<Segment>) {
         if (array == null) return
@@ -74,4 +77,4 @@ object SkipSegments {
             }
         }
     }
-}
+                                             }}
