@@ -1,0 +1,802 @@
+package com.streamnext.tv.ui
+
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.hardware.display.DisplayManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.SeekBar
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.PlayerView
+import okhttp3.OkHttpClient
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+@OptIn(UnstableApi::class)
+class PlayerActivity : ComponentActivity() {
+
+    companion object {
+        private const val TAG = "StreamNextPlayer"
+        const val EXTRA_STREAM_URL = "com.streamnext.tv.EXTRA_STREAM_URL"
+        const val EXTRA_STREAM_TITLE = "com.streamnext.tv.EXTRA_STREAM_TITLE"
+        const val EXTRA_SUBTITLE_URL = "com.streamnext.tv.EXTRA_SUBTITLE_URL"
+        private const val CONTROLS_TIMEOUT_MS = 5000L
+    }
+
+    private var player: ExoPlayer? = null
+    private var trackSelector: BestAudioTrackSelector? = null
+    private var playerView: PlayerView? = null
+    private lateinit var tvUi: PlayerTvUi
+    private lateinit var memory: TrackMemory
+
+    private val backgroundExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var currentUrl: String = ""
+    private var mediaIdentity: MediaIdentity? = null
+    private var progressRestored = false
+    private var trackMemoryApplied = false
+
+    private val skipSegments = mutableListOf<SkipSegments.Segment>()
+    private var activeSkipSegment: SkipSegments.Segment? = null
+    private var dismissedSkipSegment: SkipSegments.Segment? = null
+    private var skipShownAtMs = 0L
+
+    private var keySeekStartPos = -1L
+    private var keySeekAccumulated = 0L
+
+    private val resizeModes = intArrayOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT,
+        AspectRatioFrameLayout.RESIZE_MODE_FILL,
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    )
+    private val resizeNames = arrayOf("Ajustar", "Estirar", "Zoom")
+    private var resizeIndex = 0
+
+    private val hideControlsRunnable = Runnable { tvUi.hideControls() }
+    private val clearOsdRunnable = Runnable {
+        tvUi.hideOsd()
+        keySeekStartPos = -1L
+        keySeekAccumulated = 0L
+    }
+
+    private val uiTicker = object : Runnable {
+        override fun run() {
+            val exo = player
+            if (exo != null) {
+                val pos = exo.currentPosition
+                val dur = exo.duration
+                tvUi.updateTimes(pos, dur, exo.playbackParameters.speed)
+                updateSkipSegmentState(pos, dur)
+            }
+            mainHandler.postDelayed(this, 500L)
+        }
+    }
+
+    private val progressSaverTicker = object : Runnable {
+        override fun run() {
+            saveCurrentProgress()
+            mainHandler.postDelayed(this, 15_000L)
+        }
+    }
+
+    private val playerListener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            Log.e(TAG, "Error (${error.errorCodeName}): ${error.message}", error)
+            Toast.makeText(this@PlayerActivity, "Error: ${error.errorCodeName}", Toast.LENGTH_SHORT).show()
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            updateFormatBadges(tracks)
+            applyRememberedTracks(tracks)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playerView?.keepScreenOn = isPlaying
+            if (!isPlaying) {
+                saveCurrentProgress()
+                showControlsWithTimeout(autoHide = false)
+            } else if (tvUi.isVisible) {
+                showControlsWithTimeout(autoHide = true)
+            }
+        }
+
+        override fun onPlaybackStateChanged(state: Int) {
+            val exo = player ?: return
+            if (state == Player.STATE_READY) {
+                if (!progressRestored) {
+                    progressRestored = true
+                    restoreSavedProgress(exo)
+                }
+                fetchSkipSegments(exo.duration)
+            } else if (state == Player.STATE_ENDED) {
+                saveCurrentProgress()
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val streamUrl = intent.getStringExtra(EXTRA_STREAM_URL).orEmpty().trim()
+        if (streamUrl.isBlank()) {
+            finish()
+            return
+        }
+
+        memory = TrackMemory(this)
+
+        val rootLayout = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+        }
+
+        val view = PlayerView(this).apply {
+            keepScreenOn = true
+            useController = false
+            subtitleView?.apply {
+                setApplyEmbeddedStyles(false)
+                setApplyEmbeddedFontSizes(false)
+                setFractionalTextSize(0.055f)
+                setStyle(
+                    CaptionStyleCompat(
+                        Color.WHITE,
+                        Color.TRANSPARENT,
+                        Color.TRANSPARENT,
+                        CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                        Color.BLACK,
+                        Typeface.DEFAULT_BOLD
+                    )
+                )
+            }
+        }
+        this.playerView = view
+        rootLayout.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        tvUi = PlayerTvUi(this)
+        tvUi.attachToRoot(rootLayout)
+        setupUiListeners()
+
+        setContentView(rootLayout)
+
+        player = createPlayer(view)
+        loadMedia(intent, forceReload = true)
+    }
+
+    private fun setupUiListeners() {
+        tvUi.btnSkip85.setOnClickListener {
+            player?.let { exo ->
+                val target = (exo.currentPosition + 85_000L).coerceAtMost(
+                    exo.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                )
+                exo.seekTo(target)
+                showOsdMessage("+01:25")
+                resetHideTimer()
+            }
+        }
+
+        tvUi.floatingSkipButton.setOnClickListener {
+            val seg = activeSkipSegment ?: return@setOnClickListener
+            val exo = player ?: return@setOnClickListener
+            dismissedSkipSegment = seg
+            tvUi.floatingSkipButton.visibility = View.GONE
+            val target = if (seg.endMs == C.TIME_END_OF_SOURCE) exo.duration else seg.endMs
+            if (target > 0L) {
+                exo.seekTo(target)
+                showOsdMessage(seg.kind.label)
+            }
+        }
+
+        tvUi.btnSubtitles.setOnClickListener {
+            resetHideTimer()
+            showTrackDialog(C.TRACK_TYPE_TEXT, "Seleccionar Subtítulos")
+        }
+
+        tvUi.btnAudio.setOnClickListener {
+            resetHideTimer()
+            showTrackDialog(C.TRACK_TYPE_AUDIO, "Seleccionar Audio")
+        }
+
+        tvUi.btnResize.setOnClickListener {
+            resetHideTimer()
+            cycleResizeMode()
+        }
+
+        tvUi.btnInfo.setOnClickListener {
+            resetHideTimer()
+            showStreamInfoDialog()
+        }
+
+        tvUi.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val exo = player ?: return
+                    val dur = exo.duration
+                    if (dur > 0L) {
+                        val newPos = (dur * progress) / 1000L
+                        exo.seekTo(newPos)
+                        tvUi.updateTimes(newPos, dur, exo.playbackParameters.speed)
+                    }
+                    resetHideTimer()
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                tvUi.setScrubbingState(true)
+            }
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                tvUi.setScrubbingState(false)
+            }
+        })
+    }
+
+    private fun createPlayer(view: PlayerView): ExoPlayer {
+        val renderersFactory = DefaultRenderersFactory(this).apply {
+            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            setEnableDecoderFallback(true)
+        }
+
+        val okHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+
+        val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+            .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(45_000, 150_000, 2_500, 5_000)
+            .setTargetBufferBytes(80 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+
+        val selector = BestAudioTrackSelector(this).apply {
+            setParameters(
+                buildUponParameters()
+                    .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
+                    .setIgnoredTextSelectionFlags(0)
+                    .setSelectUndeterminedTextLanguage(true)
+            )
+        }
+        trackSelector = selector
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
+        return ExoPlayer.Builder(this, renderersFactory)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory))
+            .setTrackSelector(selector)
+            .setLoadControl(loadControl)
+            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+            .setSeekBackIncrementMs(10_000L)
+            .setSeekForwardIncrementMs(10_000L)
+            .build()
+            .also { exo ->
+                exo.setAudioAttributes(audioAttributes, true)
+                exo.addListener(playerListener)
+                view.player = exo
+            }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val nextUrl = intent.getStringExtra(EXTRA_STREAM_URL).orEmpty().trim()
+        if (nextUrl.isNotBlank()) {
+            loadMedia(intent, forceReload = false)
+        }
+    }
+
+    private fun loadMedia(sourceIntent: Intent, forceReload: Boolean) {
+        val exo = player ?: return
+        val url = sourceIntent.getStringExtra(EXTRA_STREAM_URL).orEmpty().trim()
+        if (url.isBlank()) return
+
+        if (!forceReload && url == currentUrl && exo.playbackState != Player.STATE_IDLE) {
+            exo.playWhenReady = true
+            return
+        }
+
+        currentUrl = url
+        progressRestored = false
+        trackMemoryApplied = false
+        skipSegments.clear()
+        activeSkipSegment = null
+        dismissedSkipSegment = null
+        tvUi.floatingSkipButton.visibility = View.GONE
+
+        val uri = Uri.parse(url)
+        mediaIdentity = MediaIdentity.fromUri(uri)
+        val fallbackTitle = sourceIntent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty().trim()
+        tvUi.updateTitle(mediaIdentity, fallbackTitle)
+
+        val showKey = getShowKey()
+        val rememberedAudio = memory.getRememberedAudio(showKey)
+        if (!rememberedAudio.isNullOrBlank()) {
+            trackSelector?.setParameters(
+                trackSelector!!.buildUponParameters()
+                    .setPreferredAudioLanguages(rememberedAudio)
+            )
+        }
+
+        val mediaItemBuilder = MediaItem.Builder().setUri(uri)
+
+        val subUrl = sourceIntent.getStringExtra(EXTRA_SUBTITLE_URL).orEmpty().trim()
+        if (subUrl.isNotBlank()) {
+            val mimeType = when {
+                subUrl.contains(".vtt", ignoreCase = true) -> MimeTypes.TEXT_VTT
+                subUrl.contains(".ass", ignoreCase = true) || subUrl.contains(".ssa", ignoreCase = true) -> MimeTypes.TEXT_SSA
+                else -> MimeTypes.APPLICATION_SUBRIP
+            }
+            val subConfig = MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrl))
+                .setMimeType(mimeType)
+                .setLanguage("spa")
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .build()
+            mediaItemBuilder.setSubtitleConfigurations(listOf(subConfig))
+        }
+
+        BestAudioTrackSelector.clearDetectedObjectAudio()
+        exo.setMediaItem(mediaItemBuilder.build())
+
+        prepareWithMkvFrameRate(exo, uri)
+        showControlsWithTimeout(autoHide = true)
+    }
+
+    private fun prepareWithMkvFrameRate(exo: ExoPlayer, uri: Uri) {
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !scheme.startsWith("http")) {
+            exo.prepare()
+            exo.playWhenReady = true
+            return
+        }
+
+        backgroundExecutor.execute {
+            val rawFps: Float = try {
+                MatroskaHeader.readFrameRate(uri)
+            } catch (e: Exception) {
+                Format.NO_VALUE.toFloat()
+            }
+
+            mainHandler.post {
+                if (player != exo) return@post
+                if (rawFps <= 0f) {
+                    exo.prepare()
+                    exo.playWhenReady = true
+                    return@post
+                }
+
+                val targetFps: Float = MatroskaHeader.normalizeFrameRate(rawFps)
+                val switched: Boolean = MatroskaHeader.applyFrameRateMode(this, targetFps)
+                if (!switched) {
+                    exo.prepare()
+                    exo.playWhenReady = true
+                    return@post
+                }
+
+                val displayManager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+                var started = false
+                val startPlayback = {
+                    if (!started && player == exo) {
+                        started = true
+                        exo.prepare()
+                        exo.playWhenReady = true
+                    }
+                }
+
+                val listener = object : DisplayManager.DisplayListener {
+                    override fun onDisplayAdded(displayId: Int) {}
+                    override fun onDisplayRemoved(displayId: Int) {}
+                    override fun onDisplayChanged(displayId: Int) {
+                        displayManager.unregisterDisplayListener(this)
+                        mainHandler.postDelayed(startPlayback, 900L)
+                    }
+                }
+                displayManager.registerDisplayListener(listener, mainHandler)
+                mainHandler.postDelayed({
+                    displayManager.unregisterDisplayListener(listener)
+                    startPlayback()
+                }, 4500L)
+            }
+        }
+    }
+
+    private fun fetchSkipSegments(durationMs: Long) {
+        val identity = mediaIdentity ?: return
+        if (identity.imdbId == null) return
+
+        backgroundExecutor.execute {
+            val found = try {
+                SkipSegments.fromTheIntroDb(identity, durationMs)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            if (found.isNotEmpty()) {
+                mainHandler.post {
+                    if (mediaIdentity == identity) {
+                        skipSegments.clear()
+                        skipSegments.addAll(found)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updateSkipSegmentState(positionMs: Long, durationMs: Long) {
+        var current: SkipSegments.Segment? = null
+        for (seg in skipSegments) {
+            if (seg.contains(positionMs, durationMs)) {
+                current = seg
+                break
+            }
+        }
+
+        if (current != activeSkipSegment) {
+            activeSkipSegment = current
+            skipShownAtMs = SystemClock.uptimeMillis()
+        }
+
+        val shouldShow = current != null &&
+                current != dismissedSkipSegment &&
+                !tvUi.isVisible &&
+                (SystemClock.uptimeMillis() - skipShownAtMs) < 15_000L
+
+        if (shouldShow && current != null) {
+            tvUi.floatingSkipButton.text = current.kind.label
+            if (tvUi.floatingSkipButton.visibility != View.VISIBLE) {
+                tvUi.floatingSkipButton.alpha = 0f
+                tvUi.floatingSkipButton.visibility = View.VISIBLE
+                tvUi.floatingSkipButton.animate().alpha(1f).setDuration(200L).start()
+            }
+        } else if (tvUi.floatingSkipButton.visibility == View.VISIBLE) {
+            tvUi.floatingSkipButton.visibility = View.GONE
+        }
+    }
+
+    private fun updateFormatBadges(tracks: Tracks) {
+        var videoFormat: Format? = null
+        var audioFormat: Format? = null
+
+        for (group in tracks.groups) {
+            for (i in 0 until group.length) {
+                if (group.isTrackSelected(i)) {
+                    val fmt = group.getTrackFormat(i)
+                    if (group.type == C.TRACK_TYPE_VIDEO) videoFormat = fmt
+                    else if (group.type == C.TRACK_TYPE_AUDIO) audioFormat = fmt
+                }
+            }
+        }
+
+        tvUi.updateBadges(videoFormat, audioFormat)
+        if (audioFormat != null) {
+            val lang = audioFormat.language?.uppercase() ?: "AUTO"
+            tvUi.btnAudio.text = "Audio: $lang"
+        }
+    }
+
+    private fun applyRememberedTracks(tracks: Tracks) {
+        if (trackMemoryApplied || tracks.isEmpty) return
+        val exo = player ?: return
+        val savedSub = memory.getRememberedSubtitle(getShowKey()) ?: return
+        trackMemoryApplied = true
+
+        if (savedSub == "#off") {
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+            return
+        }
+
+        for (group in tracks.groups) {
+            if (group.type != C.TRACK_TYPE_TEXT) continue
+            for (i in 0 until group.length) {
+                val lang = group.getTrackFormat(i).language
+                if (lang != null && lang.equals(savedSub, ignoreCase = true)) {
+                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
+                        .build()
+                    return
+                }
+            }
+        }
+    }
+
+    private fun getMediaKey(): String {
+        val id = mediaIdentity
+        if (id != null && !id.imdbId.isNullOrBlank()) {
+            return if (id.isEpisode()) "${id.imdbId}_s${id.season}e${id.episode}" else id.imdbId
+        }
+        val title = intent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty().trim()
+        val raw = if (title.isNotBlank()) title else currentUrl.substringBefore("?")
+        return raw.hashCode().toString()
+    }
+
+    private fun getShowKey(): String {
+        val id = mediaIdentity
+        if (id != null && !id.imdbId.isNullOrBlank()) return id.imdbId
+        val title = intent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty().trim()
+        val baseTitle = title.replace(Regex("(?i)[sS]\\d+.*[eE]\\d+.*"), "").trim()
+        return if (baseTitle.isNotBlank()) baseTitle.hashCode().toString() else getMediaKey()
+    }
+
+    private fun saveCurrentProgress() {
+        val exo = player ?: return
+        memory.saveProgress(getMediaKey(), exo.currentPosition, exo.duration)
+    }
+
+    private fun restoreSavedProgress(exo: ExoPlayer) {
+        val saved = memory.getProgress(getMediaKey())
+        if (saved > 0L) {
+            exo.seekTo(saved)
+            Toast.makeText(
+                this,
+                "Reanudando en ${PlayerTvUi.formatMillis(saved)}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private fun showTrackDialog(trackType: Int, title: String) {
+        val exo = player ?: return
+        val tracks = exo.currentTracks
+        val names = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+        val showKey = getShowKey()
+
+        if (trackType == C.TRACK_TYPE_TEXT) {
+            val isOff = !tracks.isTypeSelected(C.TRACK_TYPE_TEXT)
+            names.add("Desactivados${if (isOff) "  ✓" else ""}")
+            actions.add {
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+                memory.rememberSubtitle(showKey, null, disabled = true)
+            }
+        }
+
+        for (group in tracks.groups) {
+            if (group.type != trackType) continue
+            for (i in 0 until group.length) {
+                val fmt = group.getTrackFormat(i)
+                val langName = BestAudioTrackSelector.languageName(fmt)
+                val details = if (trackType == C.TRACK_TYPE_AUDIO) {
+                    val codec = BestAudioTrackSelector.describeCodec(fmt)
+                    val role = BestAudioTrackSelector.excludedRole(fmt)?.let { " · $it" } ?: ""
+                    val best = if (BestAudioTrackSelector.isBestOfSeveral(tracks, fmt)) " [MEJOR]" else ""
+                    "$codec$role$best"
+                } else {
+                    fmt.label?.takeIf { !it.equals(langName, ignoreCase = true) } ?: ""
+                }
+
+                val selected = if (group.isTrackSelected(i)) "  ✓" else ""
+                val line = if (details.isNotBlank()) "$langName ($details)$selected" else "$langName$selected"
+                names.add(line)
+
+                val trackGroup = group.mediaTrackGroup
+                val trackIndex = i
+                actions.add {
+                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(trackType, false)
+                        .setOverrideForType(TrackSelectionOverride(trackGroup, trackIndex))
+                        .build()
+                    if (trackType == C.TRACK_TYPE_AUDIO) {
+                        memory.rememberAudio(showKey, fmt.language)
+                    } else {
+                        memory.rememberSubtitle(showKey, fmt.language, disabled = false)
+                    }
+                }
+            }
+        }
+
+        if (names.isEmpty()) {
+            Toast.makeText(this, "No hay pistas disponibles", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(names.toTypedArray()) { _, which ->
+                actions[which].invoke()
+            }
+            .show()
+    }
+
+    private fun cycleResizeMode() {
+        val view = playerView ?: return
+        resizeIndex = (resizeIndex + 1) % resizeModes.size
+        view.resizeMode = resizeModes[resizeIndex]
+        val name = resizeNames[resizeIndex]
+        tvUi.btnResize.text = name
+        showOsdMessage("Pantalla: $name")
+    }
+
+    private fun showStreamInfoDialog() {
+        val exo = player ?: return
+        var videoInfo = "Desconocido"
+        var audioInfo = "Desconocido"
+
+        for (group in exo.currentTracks.groups) {
+            for (i in 0 until group.length) {
+                if (group.isTrackSelected(i)) {
+                    val fmt = group.getTrackFormat(i)
+                    if (group.type == C.TRACK_TYPE_VIDEO) {
+                        val fps = if (fmt.frameRate > 0f) String.format("%.3f fps", fmt.frameRate) else "Auto fps"
+                        videoInfo = "${fmt.width}x${fmt.height} · $fps"
+                    } else if (group.type == C.TRACK_TYPE_AUDIO) {
+                        audioInfo = "${BestAudioTrackSelector.languageName(fmt)} · ${BestAudioTrackSelector.describeCodec(fmt)}"
+                    }
+                }
+            }
+        }
+
+        val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.mode?.refreshRate ?: 60f
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.refreshRate
+        }
+
+        val message = "Video: $videoInfo
+Pantalla TV: ${String.format("%.3f Hz", displayHz)}
+Audio: $audioInfo"
+        AlertDialog.Builder(this)
+            .setTitle("Información de reproducción")
+            .setMessage(message)
+            .setPositiveButton("Cerrar", null)
+            .show()
+    }
+
+    private fun showControlsWithTimeout(autoHide: Boolean) {
+        tvUi.showControls(focusSeekBar = true)
+        mainHandler.removeCallbacks(hideControlsRunnable)
+        if (autoHide && player?.isPlaying == true) {
+            mainHandler.postDelayed(hideControlsRunnable, CONTROLS_TIMEOUT_MS)
+        }
+    }
+
+    private fun resetHideTimer() {
+        mainHandler.removeCallbacks(hideControlsRunnable)
+        if (player?.isPlaying == true) {
+            mainHandler.postDelayed(hideControlsRunnable, CONTROLS_TIMEOUT_MS)
+        }
+    }
+
+    private fun showOsdMessage(text: String) {
+        mainHandler.removeCallbacks(clearOsdRunnable)
+        tvUi.showOsd(text)
+        mainHandler.postDelayed(clearOsdRunnable, 1200L)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val exo = player ?: return super.onKeyDown(keyCode, event)
+
+        if (!tvUi.isVisible && tvUi.floatingSkipButton.visibility == View.VISIBLE &&
+            (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
+        ) {
+            tvUi.floatingSkipButton.performClick()
+            return true
+        }
+
+        if (!tvUi.isVisible) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                    if (exo.isPlaying) exo.pause() else exo.play()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    performStepSeek(exo, +10_000L)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    performStepSeek(exo, -10_000L)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_MENU -> {
+                    showControlsWithTimeout(autoHide = true)
+                    return true
+                }
+            }
+        } else {
+            if (keyCode == KeyEvent.KEYCODE_BACK) {
+                tvUi.hideControls()
+                return true
+            }
+            resetHideTimer()
+        }
+
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private fun performStepSeek(exo: ExoPlayer, deltaMs: Long) {
+        if (keySeekStartPos < 0L) {
+            keySeekStartPos = exo.currentPosition
+            keySeekAccumulated = 0L
+        }
+        keySeekAccumulated += deltaMs
+        val maxDur = exo.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val target = (keySeekStartPos + keySeekAccumulated).coerceIn(0L, maxDur)
+        exo.seekTo(target)
+
+        val sign = if (keySeekAccumulated >= 0L) "+" else "-"
+        val diffFormatted = PlayerTvUi.formatMillis(abs(keySeekAccumulated))
+        val targetFormatted = PlayerTvUi.formatMillis(target)
+        showOsdMessage("$sign$diffFormatted
+$targetFormatted")
+    }
+
+    override fun onStart() {
+        super.onStart()
+        mainHandler.post(uiTicker)
+        mainHandler.postDelayed(progressSaverTicker, 15_000L)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        mainHandler.removeCallbacks(uiTicker)
+        mainHandler.removeCallbacks(progressSaverTicker)
+        saveCurrentProgress()
+        player?.pause()
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val params = window.attributes
+            if (params.preferredDisplayModeId != 0) {
+                params.preferredDisplayModeId = 0
+                window.attributes = params
+            }
+        }
+        mainHandler.removeCallbacksAndMessages(null)
+        player?.removeListener(playerListener)
+        player?.release()
+        player = null
+        playerView?.player = null
+        backgroundExecutor.shutdownNow()
+        super.onDestroy()
+    }
+}
