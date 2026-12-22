@@ -681,9 +681,11 @@ class PlayerActivity : ComponentActivity() {
             windowManager.defaultDisplay.refreshRate
         }
 
-        val message = "Video: $videoInfo
-Pantalla TV: ${String.format("%.3f Hz", displayHz)}
-Audio: $audioInfo"
+    val message = """
+        Video: $videoInfo
+        Pantalla TV: ${String.format("%.3f Hz", displayHz)}
+        Audio: $audioInfo
+         """.trimIndent()
         AlertDialog.Builder(this)
             .setTitle("Información de reproducción")
             .setMessage(message)
@@ -765,8 +767,7 @@ Audio: $audioInfo"
         val sign = if (keySeekAccumulated >= 0L) "+" else "-"
         val diffFormatted = PlayerTvUi.formatMillis(abs(keySeekAccumulated))
         val targetFormatted = PlayerTvUi.formatMillis(target)
-        showOsdMessage("$sign$diffFormatted
-$targetFormatted")
+        showOsdMessage("$sign$diffFormatted\n$targetFormatted")
     }
 
     override fun onStart() {
