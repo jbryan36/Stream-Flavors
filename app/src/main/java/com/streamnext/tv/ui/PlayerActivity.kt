@@ -271,57 +271,52 @@ class PlayerActivity : ComponentActivity() {
         })
     }
 
-    private fun createPlayer(view: PlayerView): ExoPlayer {
-        val renderersFactory = DefaultRenderersFactory(this).apply {
-            setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            setEnableDecoderFallback(true)
-        }
-
-        val OkHttpClient = PlayerNetwork.client()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
-
-        val dataSourceFactory = PlayerNetwork.createDataSourceFactory(this, proxyHeaders)
-            .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(45_000, 150_000, 2_500, 5_000)
-            .setTargetBufferBytes(80 * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
-
-        val selector = BestAudioTrackSelector(this).apply {
-            setParameters(
-                buildUponParameters()
-                    .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
-                    .setIgnoredTextSelectionFlags(0)
-                    .setSelectUndeterminedTextLanguage(true)
-            )
-        }
-        trackSelector = selector
-
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-            .build()
-
-        return ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory))
-            .setTrackSelector(selector)
-            .setLoadControl(loadControl)
-            .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
-            .setSeekBackIncrementMs(10_000L)
-            .setSeekForwardIncrementMs(10_000L)
-            .build()
-            .also { exo ->
-                exo.setAudioAttributes(audioAttributes, true)
-                exo.addListener(playerListener)
-                view.player = exo
-            }
+private fun createPlayer(
+    view: PlayerView,
+    proxyHeaders: Map<String, String> = emptyMap()
+): ExoPlayer {
+    val renderersFactory = DefaultRenderersFactory(this).apply {
+        setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        setEnableDecoderFallback(true)
     }
+
+    val dataSourceFactory = PlayerNetwork.createDataSourceFactory(this, proxyHeaders)
+
+    val loadControl = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(45_000, 150_000, 2_500, 5_000)
+        .setTargetBufferBytes(80 * 1024 * 1024)
+        .setPrioritizeTimeOverSizeThresholds(false)
+        .build()
+
+    val selector = BestAudioTrackSelector(this).apply {
+        setParameters(
+            buildUponParameters()
+                .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
+                .setIgnoredTextSelectionFlags(0)
+                .setSelectUndeterminedTextLanguage(true)
+        )
+    }
+    trackSelector = selector
+
+    val audioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+        .build()
+
+    return ExoPlayer.Builder(this, renderersFactory)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory))
+        .setTrackSelector(selector)
+        .setLoadControl(loadControl)
+        .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+        .setSeekBackIncrementMs(10_000L)
+        .setSeekForwardIncrementMs(10_000L)
+        .build()
+        .also { exo ->
+            exo.setAudioAttributes(audioAttributes, true)
+            exo.addListener(playerListener)
+            view.player = exo
+        }
+}
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
