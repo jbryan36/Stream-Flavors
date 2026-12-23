@@ -9,6 +9,7 @@ data class StreamBadge(val label: String, val kind: BadgeKind)
 object StreamTextParser {
 
     private val sizeRegex = Regex("""(\d+(?:[.,]\d+)?)\s*(GiB|GB|MiB|MB)""", RegexOption.IGNORE_CASE)
+    private val audioCodecRegexes = audioCodecs.associateWith { Regex("""\b$it\b""") }
     private val audioCodecs = listOf("DDP", "EAC3", "AC3", "DTS", "AAC", "ATMOS", "TRUEHD", "FLAC", "OPUS")
 
     private val flagToLang = mapOf(
@@ -34,9 +35,13 @@ object StreamTextParser {
         return "$number $unit"
     }
 
-    fun audio(text: String): String {
+    fun audioCodec(text: String): String {
         val upper = text.uppercase(Locale.ROOT)
-        val codec = audioCodecs.firstOrNull { Regex("""\b$it\b""").containsMatchIn(upper) }.orEmpty()
+        return audioCodecs.firstOrNull { Regex("""\b$it\b""").containsMatchIn(upper) }.orEmpty()
+    }
+
+    fun audio(text: String): String {
+        val codec = audioCodec(text)
         val langs = languages(text)
         return listOf(codec, langs).filter { it.isNotBlank() }.joinToString(" · ")
     }
