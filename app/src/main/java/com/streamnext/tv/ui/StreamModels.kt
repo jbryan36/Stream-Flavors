@@ -1,5 +1,7 @@
 package com.streamnext.tv.ui
 
+import com.streamnext.tv.data.StreamBadge
+
 enum class StatusBadgeType {
     LOADING,
     READY,
@@ -13,6 +15,8 @@ data class StreamSourceItem(
     val quality: String,
     val sizeLabel: String,
     val audioLabel: String,
+    val languages: String = "",
+    val badges: List<StreamBadge> = emptyList(),
     val streamUrl: String
 )
 
