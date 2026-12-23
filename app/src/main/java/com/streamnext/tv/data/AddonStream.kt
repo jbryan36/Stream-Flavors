@@ -7,6 +7,6 @@ data class AddonStream(
     val url: String,
     val sizeLabel: String = "",
     val audioLabel: String = "",
-    val flagslabel: String = ""
+    val languages: String = ""
 )
 
