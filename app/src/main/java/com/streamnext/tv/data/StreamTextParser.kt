@@ -9,7 +9,6 @@ data class StreamBadge(val label: String, val kind: BadgeKind)
 object StreamTextParser {
 
     private val sizeRegex = Regex("""(\d+(?:[.,]\d+)?)\s*(GiB|GB|MiB|MB)""", RegexOption.IGNORE_CASE)
-    private val audioCodecRegexes = audioCodecs.associateWith { Regex("""\b$it\b""") }
     private val audioCodecs = listOf("DDP", "EAC3", "AC3", "DTS", "AAC", "ATMOS", "TRUEHD", "FLAC", "OPUS")
 
     private val flagToLang = mapOf(
@@ -17,6 +16,8 @@ object StreamTextParser {
         "BR" to "POR", "PT" to "POR", "JP" to "JPN", "KR" to "KOR",
         "FR" to "FRA", "DE" to "DEU", "IT" to "ITA", "RU" to "RUS"
     )
+
+    private val audioCodecRegexes = audioCodecs.associateWith { Regex("""\b$it\b""") }
 
     private val badgeRules = listOf(
         Regex("""\b2160p\b|\b4K\b""", RegexOption.IGNORE_CASE) to StreamBadge("4K", BadgeKind.QUALITY),
