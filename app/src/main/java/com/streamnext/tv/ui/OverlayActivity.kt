@@ -397,6 +397,40 @@ class OverlayActivity : FragmentActivity() {
         }
     }
 
+    private val sizeRegex = Regex("""(\d+(?:[.,]\d+)?)\s*(GiB|GB|MiB|MB)""", RegexOption.IGNORE_CASE)
+    private val audioCodecs = listOf("DDP", "EAC3", "AC3", "DTS", "AAC", "ATMOS", "TRUEHD", "FLAC", "OPUS")
+
+    private fun extractSize(text: String): String {
+        val m = sizeRegex.find(text) ?: return ""
+        val number = m.groupValues[1].replace(',', '.')
+        val unit = m.groupValues[2].uppercase(Locale.ROOT).replace("I", "")
+        return "$number $unit"
+    }
+
+    private fun extractAudio(text: String): String {
+        val upper = text.uppercase(Locale.ROOT)
+        val codec = audioCodecs.firstOrNull { Regex("""\b$it\b""").containsMatchIn(upper) }.orEmpty()
+        val flags = extractFlags(text)
+        return listOf(codec, flags).filter { it.isNotBlank() }.joinToString(" · ")
+    }
+
+    // Las banderas son pares de "indicadores regionales" (U+1F1E6..U+1F1FF)
+    private fun extractFlags(text: String): String {
+        val letters = mutableListOf<String>()
+        var i = 0
+        while (i < text.length - 1) {
+            val a = text.codePointAt(i)
+            val b = text.codePointAt(i + Character.charCount(a))
+            if (a in 0x1F1E6..0x1F1FF && b in 0x1F1E6..0x1F1FF) {
+                letters += "" + ('A' + (a - 0x1F1E6)) + ('A' + (b - 0x1F1E6))
+                i += Character.charCount(a) + Character.charCount(b)
+            } else {
+                i += Character.charCount(a)
+            }
+        }
+        return letters.distinct().joinToString(" ")
+    }
+
     private fun mapStreams(fetched: List<AddonStream>, mediaType: String): List<StreamSourceItem> {
         return fetched.mapIndexed { index, item ->
             StreamSourceItem(
@@ -404,8 +438,8 @@ class OverlayActivity : FragmentActivity() {
                 sourceName = addonLabel,
                 releaseTitle = item.title,
                 quality = item.quality,
-                sizeLabel = item.sizeLabel,
-                audioLabel = item.audioLabel,
+                sizeLabel = extractSize(item.title),
+                audioLabel = extractAudio(item.title),
                 streamUrl = item.url
             )
         }
