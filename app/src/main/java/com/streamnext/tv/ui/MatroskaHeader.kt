@@ -12,6 +12,8 @@ import java.net.URL
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import okhttp3.Request
+import java.io.IOException
 
 object MatroskaHeader {
     private const val HEADER_BYTES = 1024 * 1024
@@ -27,8 +29,15 @@ object MatroskaHeader {
     private const val TRACK_TYPE_VIDEO = 1
 
     @WorkerThread
-    fun readFrameRate(uri: Uri): Float {
-        val header = download(uri)
+    fun readFrameRate(uri: Uri): Float = readFrameRate(uri, emptyMap())
+
+    @WorkerThread
+    fun readFrameRate(uri: Uri, headers: Map<String, String> = emptyMap()): Float {
+        val header = try {
+            download(uri, headers)
+        } catch (e: IOException) {
+            return Format.NO_VALUE.toFloat()
+        }
         return try {
             parseFrameRate(header)
         } catch (e: RuntimeException) {
@@ -36,21 +45,22 @@ object MatroskaHeader {
         }
     }
 
-    private fun download(uri: Uri): ByteArray {
-        val connection = (URL(uri.toString()).openConnection() as HttpURLConnection).apply {
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            setRequestProperty("Range", "bytes=0-${HEADER_BYTES - 1}")
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
+    private fun download(uri: Uri, headers: Map<String, String>): ByteArray {
+        val requestBuilder = Request.Builder()
+            .url(uri.toString())
+            .header("Range", "bytes=0-${HEADER_BYTES - 1}")
+
+        if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+            requestBuilder.header("User-Agent", PlayerNetwork.DEFAULT_USER_AGENT)
         }
-        try {
-            val code = connection.responseCode
-            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
-                return ByteArray(0)
-            }
+        headers.forEach { (key, value) -> requestBuilder.header(key, value) }
+
+        PlayerNetwork.client.newCall(requestBuilder.build()).execute().use { response ->
+            if (!response.isSuccessful) return ByteArray(0)
+            val body = response.body ?: return ByteArray(0)
             val buffer = ByteArray(HEADER_BYTES)
             var filled = 0
-            connection.inputStream.use { input: InputStream ->
+            body.byteStream().use { input ->
                 while (filled < buffer.size) {
                     val read = input.read(buffer, filled, buffer.size - filled)
                     if (read == -1) break
@@ -58,8 +68,6 @@ object MatroskaHeader {
                 }
             }
             return buffer.copyOf(filled)
-        } finally {
-            connection.disconnect()
         }
     }
 
