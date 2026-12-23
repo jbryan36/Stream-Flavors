@@ -4,6 +4,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import android.widget.LinearLayout
+import com.streamnext.tv.data.BadgeKind
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
 
@@ -27,22 +29,47 @@ class SourceAdapter(
         private val qualityTag: TextView = itemView.findViewById(R.id.tv_tag_quality)
         private val sizeTag: TextView = itemView.findViewById(R.id.tv_tag_size)
         private val audioTag: TextView = itemView.findViewById(R.id.tv_tag_audio)
+        private val badgeRow: LinearLayout = itemView.findViewById(R.id.ll_badges)
 
         fun bind(item: StreamSourceItem) {
             sourceName.text = item.sourceName
             releaseTitle.text = item.releaseTitle
             qualityTag.text = item.quality
             sizeTag.text = item.sizeLabel
-            audioTag.text = item.audioLabel
+            audioTag.text = listOf(item.audioLabel, item.languages)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
 
-            val isSelected = item.id == selectedId
-            container.isSelected = isSelected
+            badgeRow.removeAllViews()
+            item.badges.forEach { badge ->
+                val chip = TextView(itemView.context).apply {
+                    text = badge.label
+                    textSize = 12f
+                    setTextColor(0xFFE5E7EB.toInt())
+                    setPadding(14, 4, 14, 4)
+                    setBackgroundColor(badgeColor(badge.kind))
+                }
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = 8 }
+                badgeRow.addView(chip, lp)
+            }
 
+            container.isSelected = item.id == selectedId
             container.setOnClickListener {
                 selectedId = item.id
                 notifyDataSetChanged()
                 onSourceSelected(item)
             }
+        }
+
+        private fun badgeColor(kind: BadgeKind): Int = when (kind) {
+            BadgeKind.QUALITY -> 0xFF1F3A5F.toInt()
+            BadgeKind.HDR -> 0xFF5B2A86.toInt()
+            BadgeKind.AUDIO -> 0xFF1E4D3A.toInt()
+            BadgeKind.LANG -> 0xFF4A3B1F.toInt()
+            BadgeKind.DEBRID -> 0xFF2A2A2A.toInt()
         }
     }
 
