@@ -14,6 +14,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import okhttp3.Request
 import java.io.IOException
+import com.streamnext.tv.ui.PlayerNetwork
 
 object MatroskaHeader {
     private const val HEADER_BYTES = 1024 * 1024
