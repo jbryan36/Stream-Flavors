@@ -717,19 +717,19 @@ class PlayerActivity : ComponentActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val exo = player ?: return super.onKeyDown(keyCode, event)
 
-        if (!tvUi.isVisible && tvUi.floatingSkipButton.visibility == View.VISIBLE &&
-            (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
-        ) {
-            tvUi.floatingSkipButton.performClick()
-            return true
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                if (!tvUi.isVisible && tvUi.floatingSkipButton.visibility == View.VISIBLE) {
+                    tvUi.floatingSkipButton.performClick()
+                    return true
+                }
+                togglePlayPause(exo)
+                return true
+            }
         }
 
         if (!tvUi.isVisible) {
             when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                    if (exo.isPlaying) exo.pause() else exo.play()
-                    return true
-                }
                 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
                     performStepSeek(exo, +10_000L)
                     return true
@@ -752,6 +752,11 @@ class PlayerActivity : ComponentActivity() {
         }
 
         return super.onKeyDown(keyCode, event)
+    }
+
+    private fun togglePlayPause(exo: ExoPlayer) {
+        if (exo.isPlaying) exo.pause() else exo.play()
+        showControlsWithTimeout(autoHide = exo.isPlaying)
     }
 
     private fun performStepSeek(exo: ExoPlayer, deltaMs: Long) {
