@@ -277,7 +277,7 @@ class PlayerActivity : ComponentActivity() {
             setEnableDecoderFallback(true)
         }
 
-        val PlayerNetwork.client = OkHttpClient.Builder()
+        val OkHttpClient = PlayerNetwork.client()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(true)
