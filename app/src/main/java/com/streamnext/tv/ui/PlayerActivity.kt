@@ -43,6 +43,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import com.streamnext.tv.ui.PlayerNetwork
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
@@ -52,6 +53,8 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_STREAM_URL = "com.streamnext.tv.EXTRA_STREAM_URL"
         const val EXTRA_STREAM_TITLE = "com.streamnext.tv.EXTRA_STREAM_TITLE"
         const val EXTRA_SUBTITLE_URL = "com.streamnext.tv.EXTRA_SUBTITLE_URL"
+        const val EXTRA_YEAR = "com.streamnext.tv.EXTRA_YEAR"
+        const val EXTRA_TMDBID = "com.streamnext.tv.EXTRA_TMDB_ID"
         private const val CONTROLS_TIMEOUT_MS = 5000L
     }
 
@@ -274,14 +277,14 @@ class PlayerActivity : ComponentActivity() {
             setEnableDecoderFallback(true)
         }
 
-        val okHttpClient = OkHttpClient.Builder()
+        val PlayerNetwork.client = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
 
-        val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+        val dataSourceFactory = PlayerNetwork.createDataSourceFactory(this, proxyHeaders)
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 
         val loadControl = DefaultLoadControl.Builder()
