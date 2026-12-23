@@ -20,7 +20,7 @@ import com.streamnext.tv.R
 import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SeriesMetaClient
 import com.streamnext.tv.data.SingleAddonResolver
-import com.streamnext.tb.data.StreamTextParser
+import com.streamnext.tv.data.StreamTextParser
 import com.streamnext.tv.data.TmdbClient
 import com.streamnext.tv.data.WatchNextConfigReader
 import kotlinx.coroutines.Dispatchers
