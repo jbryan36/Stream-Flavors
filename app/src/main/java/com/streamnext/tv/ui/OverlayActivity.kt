@@ -440,7 +440,7 @@ class OverlayActivity : FragmentActivity() {
                 quality = item.quality,
                 sizeLabel = extractSize(item.title),
                 audioLabel = extractAudio(item.title),
-                flagsLabel = extractFlsgs(item.title),
+                flagsLabel = extractFlags(item.title),
                 streamUrl = item.url
             )
         }
