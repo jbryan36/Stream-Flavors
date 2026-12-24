@@ -112,6 +112,8 @@ class PlayerTvUi(private val context: Context) {
         val footerRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(0, dp(8), 0, 0)
         }
 
@@ -341,9 +343,9 @@ class PlayerTvUi(private val context: Context) {
             id = View.generateViewId()
             text = label
             isAllCaps = false
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setPadding(dp(14), dp(6), dp(14), dp(6))
             isFocusable = true
             isFocusableInTouchMode = false
             layoutParams = LinearLayout.LayoutParams(
