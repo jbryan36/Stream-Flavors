@@ -7,12 +7,18 @@
 
     <LinearLayout
         android:id="@+id/sidebar_panel"
-        android:layout_width="430dp"
+        android:layout_width="440dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
+        android:layout_marginTop="20dp"
+        android:layout_marginEnd="28dp"
+        android:layout_marginBottom="20dp"
         android:background="@drawable/bg_sidebar_panel"
         android:orientation="vertical"
-        android:padding="22dp">
+        android:paddingStart="24dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="28dp"
+        android:paddingBottom="24dp">
 
         <TextView
             android:id="@+id/tv_header"
@@ -28,12 +34,12 @@
             android:id="@+id/tv_status_chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_status_chip"
             android:clickable="false"
             android:focusable="false"
             android:paddingHorizontal="14dp"
-            android:paddingVertical="6dp"
+            android:paddingVertical="5dp"
             android:text="En espera"
             android:textColor="#93C5FD"
             android:textSize="12sp"
@@ -44,13 +50,13 @@
             android:id="@+id/layout_selectors_top"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
             <Button
                 android:id="@+id/btn_season_selector"
                 android:layout_width="0dp"
-                android:layout_height="42dp"
+                android:layout_height="40dp"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_mini_badge"
@@ -67,7 +73,7 @@
             <Button
                 android:id="@+id/btn_episode_selector"
                 android:layout_width="0dp"
-                android:layout_height="42dp"
+                android:layout_height="40dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_mini_badge"
                 android:ellipsize="end"
@@ -97,8 +103,8 @@
             android:id="@+id/box_sources_container"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="10dp"
-            android:layout_marginBottom="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="14dp"
             android:layout_weight="1"
             android:background="@drawable/bg_sources_box"
             android:padding="10dp">
@@ -117,7 +123,7 @@
         <Button
             android:id="@+id/btn_play"
             android:layout_width="match_parent"
-            android:layout_height="54dp"
+            android:layout_height="50dp"
             android:background="@drawable/bg_play_button"
             android:enabled="false"
             android:focusable="true"
