@@ -14,6 +14,11 @@
     <package android:name="com.ytwatchnext.tv" />
     <provider android:authorities="com.ytwatchnext.tv.player" />
 
+   <!-- external reproductor -->
+    <package android:name="com.brouken.player" />
+    <package android:name="org.videolan.vlc" />
+    <package android:name="com.mxtech.videoplayer.ad" />
+
     <!-- Visibilidad hacia Next Companion -->
     <package android:name="com.next.companion" />
     <provider android:authorities="com.next.companion.cache" />
