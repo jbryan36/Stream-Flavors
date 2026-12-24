@@ -643,9 +643,12 @@ private fun toggleSettingsDrawer(open: Boolean) {
         tvUi.floatingSkipButton.visibility = View.GONE
         lp.width = 0
         lp.weight = 0.62f
-        lp.setMargins(dp(32), dp(52), dp(12), dp(52))
+       // Márgenes más equilibrados para que el recuadro no quede tan aplastado
+        lp.setMargins(dp(28), dp(28), dp(16), dp(28))
+        // Fondo ligeramente más claro en el padre para que resalte el recuadro negro
+        rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
         playerContainer.background = GradientDrawable().apply {
-            cornerRadius = dp(18).toFloat()
+            cornerRadius = dp(22).toFloat()
             setColor(Color.BLACK)
         }
         playerContainer.clipToOutline = true
