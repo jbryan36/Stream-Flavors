@@ -584,8 +584,6 @@ class OverlayActivity : FragmentActivity() {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(PlayerActivity.EXTRA_STREAM_URL, chosen.streamUrl)
             putExtra(PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle.ifBlank { currentTitle })
-            putStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_NAMES, ArrayList(allSourceTitles))
-            putStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_URLS, ArrayList(allSourceUrls))
         }
         startActivity(playerIntent)
         finish()
