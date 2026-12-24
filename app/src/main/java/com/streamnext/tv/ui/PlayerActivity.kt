@@ -700,7 +700,7 @@ private fun openMainSettingsMenu() {
             title = "Fuentes / Enlaces",
             subtitle = currentSourceName,
             hasSubmenu = true
-        ) { openSourcesSubmenu() }
+        ) { openSourcesSubmenu() },
         
         PlayerSettingsDrawer.SettingItem(
             id = "subtitles",
