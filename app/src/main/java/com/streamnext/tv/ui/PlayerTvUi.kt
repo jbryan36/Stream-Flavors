@@ -134,13 +134,14 @@ class PlayerTvUi(private val context: Context) {
         }
         footerRow.addView(timeRemainingText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        btnSkip85 = createTvPillButton("+85s Intro")
+        btnSkip85 = createTvPillButton("Saltar Intro")
         btnSubtitles = createTvPillButton("Subtítulos")
         btnAudio = createTvPillButton("Audio")
         btnResize = createTvPillButton("Ajustar")
         btnInfo = createTvPillButton("Info")
+        btnExternal = createTvPillButton("Externo")
 
-        val buttons = listOf(btnSkip85, btnSubtitles, btnAudio, btnResize, btnInfo)
+        val buttons = listOf(btnSkip85, btnSubtitles, btnAudio, btnResize, btnInfo, btnExternal)
         for (i in buttons.indices) {
             val btn = buttons[i]
             val prev = buttons[(i - 1 + buttons.size) % buttons.size]
