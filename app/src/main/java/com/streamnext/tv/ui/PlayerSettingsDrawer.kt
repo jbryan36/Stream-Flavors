@@ -37,7 +37,7 @@ class PlayerSettingsDrawer(
     init {
         container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#000000"))
+            setBackgroundColor(Color.parseColor("#121316"))
             setPadding(dp(24), dp(32), dp(28), dp(24))
             visibility = View.GONE
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
