@@ -9,7 +9,7 @@
         android:background="@drawable/bg_sidebar_panel"
         android:orientation="vertical"
         android:paddingStart="18dp"
-        android:paddingTop="20dp"
+        android:paddingTop="18dp"
         android:paddingEnd="18dp"
         android:paddingBottom="18dp">
 
