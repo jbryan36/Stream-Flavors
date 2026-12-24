@@ -661,251 +661,273 @@ private fun toggleSettingsDrawer(open: Boolean) {
     playerContainer.layoutParams = lp
 }
 
-private fun openMainSettingsMenu() {
-    val exo = player ?: return
-    val tracks = exo.currentTracks
+    private fun openMainSettingsMenu() {
+        val exo = player ?: return
+        val tracks = exo.currentTracks
 
-    var activeVideo = "Auto"
-    var activeAudio = "Por defecto"
-    var activeSub = if (tracks.isTypeSelected(C.TRACK_TYPE_TEXT)) "Activados" else "Desactivados"
+        var activeVideo = "Auto"
+        var activeAudio = "Por defecto"
+        var activeSub = if (tracks.isTypeSelected(C.TRACK_TYPE_TEXT)) "Activados" else "Desactivados"
 
-    for (group in tracks.groups) {
-        for (i in 0 until group.length) {
-            if (group.isTrackSelected(i)) {
-                val fmt = group.getTrackFormat(i)
-                when (group.type) {
-                    C.TRACK_TYPE_VIDEO -> {
-                        val fps = if (fmt.frameRate > 0f) " · ${String.format("%.2f", fmt.frameRate)} fps" else ""
-                        activeVideo = "${fmt.height}p$fps"
-                    }
-                    C.TRACK_TYPE_AUDIO -> {
-                        activeAudio = "${BestAudioTrackSelector.languageName(fmt)} · ${BestAudioTrackSelector.describeCodec(fmt)}"
-                    }
-                    C.TRACK_TYPE_TEXT -> {
-                        activeSub = BestAudioTrackSelector.languageName(fmt)
+        for (group in tracks.groups) {
+            for (i in 0 until group.length) {
+                if (group.isTrackSelected(i)) {
+                    val fmt = group.getTrackFormat(i)
+                    when (group.type) {
+                        C.TRACK_TYPE_VIDEO -> {
+                            val fps = if (fmt.frameRate > 0f) " · ${String.format("%.2f", fmt.frameRate)} fps" else ""
+                            activeVideo = "${fmt.height}p$fps"
+                        }
+                        C.TRACK_TYPE_AUDIO -> {
+                            activeAudio = "${BestAudioTrackSelector.languageName(fmt)} · ${BestAudioTrackSelector.describeCodec(fmt)}"
+                        }
+                        C.TRACK_TYPE_TEXT -> {
+                            activeSub = BestAudioTrackSelector.languageName(fmt)
+                        }
                     }
                 }
             }
         }
-    }
 
-    val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
-    if (sourceUrls.size > 1) {
-    val currentIndex = sourceUrls.indexOf(currentUrl)
-    val currentSourceName = sourceNames.getOrNull(currentIndex) ?: "Fuente ${currentIndex + 1}"
-    items.add(
-        PlayerSettingsDrawer.SettingItem(
-            id = "sources",
-            icon = "☰",
-            title = "Fuentes / Enlaces",
-            subtitle = currentSourceName,
-            hasSubmenu = true
-        ) { openSourcesSubmenu() },
-        
-        PlayerSettingsDrawer.SettingItem(
-            id = "subtitles",
-            icon = "☷",
-            title = "Subtítulos",
-            subtitle = activeSub,
-            hasSubmenu = true
-        ) { openTrackSubmenu(C.TRACK_TYPE_TEXT, "Subtítulos") },
+        val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
 
-        PlayerSettingsDrawer.SettingItem(
-            id = "audio",
-            icon = "♪",
-            title = "Audio",
-            subtitle = activeAudio,
-            hasSubmenu = true
-        ) { openTrackSubmenu(C.TRACK_TYPE_AUDIO, "Audio") },
-
-        PlayerSettingsDrawer.SettingItem(
-            id = "resize",
-            icon = "⤢",
-            title = "Ajustar pantalla",
-            subtitle = resizeNames[resizeIndex],
-            hasSubmenu = false
-        ) {
-            cycleResizeMode()
-            openMainSettingsMenu()
-        },
-
-        PlayerSettingsDrawer.SettingItem(
-            id = "info",
-            icon = "ⓘ",
-            title = "Info del stream",
-            subtitle = activeVideo,
-            hasSubmenu = true
-        ) { openStreamInfoSubmenu() },
-
-        PlayerSettingsDrawer.SettingItem(
-            id = "external",
-            icon = "↗",
-            title = "Reproductor externo",
-            subtitle = "Abrir en Just Player / VLC",
-            hasSubmenu = false
-        ) {
-            toggleSettingsDrawer(false)
-            openInExternalPlayer()
+        if (sourceUrls.size > 1) {
+            val currentIndex = sourceUrls.indexOf(currentUrl)
+            val currentSourceName = sourceNames.getOrNull(currentIndex) ?: "Fuente ${currentIndex + 1}"
+            items.add(
+                PlayerSettingsDrawer.SettingItem(
+                    id = "sources",
+                    icon = "☰",
+                    title = "Fuentes / Enlaces",
+                    subtitle = currentSourceName,
+                    hasSubmenu = true
+                ) { openSourcesSubmenu() }
+            )
         }
-    )
 
-    settingsDrawer.show("Configuración", items)
-}
-
-private fun openTrackSubmenu(trackType: Int, title: String) {
-    val exo = player ?: return
-    val tracks = exo.currentTracks
-    val showKey = getShowKey()
-    val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
-
-    items.add(
-        PlayerSettingsDrawer.SettingItem(
-            id = "back",
-            icon = "←",
-            title = "Volver",
-            subtitle = null,
-            hasSubmenu = false
-        ) { openMainSettingsMenu() }
-    )
-
-    if (trackType == C.TRACK_TYPE_TEXT) {
-        val isOff = !tracks.isTypeSelected(C.TRACK_TYPE_TEXT)
         items.add(
             PlayerSettingsDrawer.SettingItem(
-                id = "sub_off",
-                icon = if (isOff) "✓" else "",
-                title = "Desactivados",
+                id = "subtitles",
+                icon = "☷",
+                title = "Subtítulos",
+                subtitle = activeSub,
+                hasSubmenu = true
+            ) { openTrackSubmenu(C.TRACK_TYPE_TEXT, "Subtítulos") }
+        )
+
+        items.add(
+            PlayerSettingsDrawer.SettingItem(
+                id = "audio",
+                icon = "♪",
+                title = "Audio",
+                subtitle = activeAudio,
+                hasSubmenu = true
+            ) { openTrackSubmenu(C.TRACK_TYPE_AUDIO, "Audio") }
+        )
+
+        items.add(
+            PlayerSettingsDrawer.SettingItem(
+                id = "resize",
+                icon = "⤢",
+                title = "Ajustar pantalla",
+                subtitle = resizeNames[resizeIndex],
                 hasSubmenu = false
             ) {
-                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                    .build()
-                memory.rememberSubtitle(showKey, null, disabled = true)
+                cycleResizeMode()
                 openMainSettingsMenu()
             }
         )
+
+        items.add(
+            PlayerSettingsDrawer.SettingItem(
+                id = "info",
+                icon = "ⓘ",
+                title = "Info del stream",
+                subtitle = activeVideo,
+                hasSubmenu = true
+            ) { openStreamInfoSubmenu() }
+        )
+
+        items.add(
+            PlayerSettingsDrawer.SettingItem(
+                id = "external",
+                icon = "↗",
+                title = "Reproductor externo",
+                subtitle = "Abrir en Just Player / VLC",
+                hasSubmenu = false
+            ) {
+                toggleSettingsDrawer(false)
+                openInExternalPlayer()
+            }
+        )
+
+        settingsDrawer.show("Configuración", items)
     }
 
-    for (group in tracks.groups) {
-        if (group.type != trackType) continue
-        for (i in 0 until group.length) {
-            val fmt = group.getTrackFormat(i)
-            val langName = BestAudioTrackSelector.languageName(fmt)
-            val details = if (trackType == C.TRACK_TYPE_AUDIO) {
-                val codec = BestAudioTrackSelector.describeCodec(fmt)
-                val role = BestAudioTrackSelector.excludedRole(fmt)?.let { " · $it" } ?: ""
-                "$codec$role"
-            } else {
-                fmt.label?.takeIf { !it.equals(langName, ignoreCase = true) }
-            }
+    private fun openTrackSubmenu(trackType: Int, title: String) {
+        val exo = player ?: return
+        val tracks = exo.currentTracks
+        val showKey = getShowKey()
+        val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
 
-            val selected = group.isTrackSelected(i)
-            val trackGroup = group.mediaTrackGroup
-            val trackIndex = i
+        items.add(
+            PlayerSettingsDrawer.SettingItem(
+                id = "back",
+                icon = "←",
+                title = "Volver",
+                subtitle = null,
+                hasSubmenu = false
+            ) { openMainSettingsMenu() }
+        )
 
+        if (trackType == C.TRACK_TYPE_TEXT) {
+            val isOff = !tracks.isTypeSelected(C.TRACK_TYPE_TEXT)
             items.add(
                 PlayerSettingsDrawer.SettingItem(
-                    id = "track_${group.hashCode()}_$i",
-                    icon = if (selected) "✓" else "",
-                    title = langName,
-                    subtitle = details,
+                    id = "sub_off",
+                    icon = if (isOff) "✓" else "",
+                    title = "Desactivados",
                     hasSubmenu = false
                 ) {
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(trackType, false)
-                        .setOverrideForType(TrackSelectionOverride(trackGroup, trackIndex))
+                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         .build()
-                    if (trackType == C.TRACK_TYPE_AUDIO) {
-                        memory.rememberAudio(showKey, fmt.language)
-                    } else {
-                        memory.rememberSubtitle(showKey, fmt.language, disabled = false)
-                    }
+                    memory.rememberSubtitle(showKey, null, disabled = true)
                     openMainSettingsMenu()
                 }
             )
         }
+
+        for (group in tracks.groups) {
+            if (group.type != trackType) continue
+            for (i in 0 until group.length) {
+                val fmt = group.getTrackFormat(i)
+                val langName = BestAudioTrackSelector.languageName(fmt)
+                val details = if (trackType == C.TRACK_TYPE_AUDIO) {
+                    val codec = BestAudioTrackSelector.describeCodec(fmt)
+                    val role = BestAudioTrackSelector.excludedRole(fmt)?.let { " · $it" } ?: ""
+                    "$codec$role"
+                } else {
+                    fmt.label?.takeIf { !it.equals(langName, ignoreCase = true) }
+                }
+
+                val selected = group.isTrackSelected(i)
+                val trackGroup = group.mediaTrackGroup
+                val trackIndex = i
+
+                items.add(
+                    PlayerSettingsDrawer.SettingItem(
+                        id = "track_${group.hashCode()}_$i",
+                        icon = if (selected) "✓" else "",
+                        title = langName,
+                        subtitle = details,
+                        hasSubmenu = false
+                    ) {
+                        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(trackType, false)
+                            .setOverrideForType(TrackSelectionOverride(trackGroup, trackIndex))
+                            .build()
+                        if (trackType == C.TRACK_TYPE_AUDIO) {
+                            memory.rememberAudio(showKey, fmt.language)
+                        } else {
+                            memory.rememberSubtitle(showKey, fmt.language, disabled = false)
+                        }
+                        openMainSettingsMenu()
+                    }
+                )
+            }
+        }
+
+        settingsDrawer.show(title, items)
     }
 
-    settingsDrawer.show(title, items)
-}
+    private fun openStreamInfoSubmenu() {
+        val exo = player ?: return
+        var videoInfo = "Desconocido"
+        var audioInfo = "Desconocido"
 
-private fun openStreamInfoSubmenu() {
-    val exo = player ?: return
-    var videoInfo = "Desconocido"
-    var audioInfo = "Desconocido"
-
-    for (group in exo.currentTracks.groups) {
-        for (i in 0 until group.length) {
-            if (group.isTrackSelected(i)) {
-                val fmt = group.getTrackFormat(i)
-                if (group.type == C.TRACK_TYPE_VIDEO) {
-                    val fps = if (fmt.frameRate > 0f) String.format("%.3f fps", fmt.frameRate) else "Auto fps"
-                    videoInfo = "${fmt.width}x${fmt.height} · $fps"
-                } else if (group.type == C.TRACK_TYPE_AUDIO) {
-                    audioInfo = "${BestAudioTrackSelector.languageName(fmt)} · ${BestAudioTrackSelector.describeCodec(fmt)}"
+        for (group in exo.currentTracks.groups) {
+            for (i in 0 until group.length) {
+                if (group.isTrackSelected(i)) {
+                    val fmt = group.getTrackFormat(i)
+                    if (group.type == C.TRACK_TYPE_VIDEO) {
+                        val fps = if (fmt.frameRate > 0f) String.format("%.3f fps", fmt.frameRate) else "Auto fps"
+                        videoInfo = "${fmt.width}x${fmt.height} · $fps"
+                    } else if (group.type == C.TRACK_TYPE_AUDIO) {
+                        audioInfo = "${BestAudioTrackSelector.languageName(fmt)} · ${BestAudioTrackSelector.describeCodec(fmt)}"
+                    }
                 }
             }
         }
+
+        val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.mode?.refreshRate ?: 60f
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.refreshRate
+        }
+
+        val items = listOf(
+            PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
+            PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", String.format("%.3f Hz", displayHz), hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", audioInfo, hasSubmenu = false) {}
+        )
+        settingsDrawer.show("Info del stream", items)
     }
 
-    val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        display?.mode?.refreshRate ?: 60f
-    } else {
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.refreshRate
+    private fun openSourcesSubmenu() {
+        val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
+
+        items.add(
+            PlayerSettingsDrawer.SettingItem(
+                id = "back",
+                icon = "←",
+                title = "Volver",
+                hasSubmenu = false
+            ) { openMainSettingsMenu() }
+        )
+
+        sourceUrls.forEachIndexed { index, url ->
+            val name = sourceNames.getOrNull(index)?.takeIf { it.isNotBlank() } ?: "Enlace #${index + 1}"
+            val isCurrent = (url == currentUrl)
+
+            items.add(
+                PlayerSettingsDrawer.SettingItem(
+                    id = "src_$index",
+                    icon = if (isCurrent) "✓" else "",
+                    title = name,
+                    subtitle = if (isCurrent) "Reproduciendo ahora" else null,
+                    hasSubmenu = false
+                ) {
+                    if (!isCurrent) {
+                        switchStreamSource(url, name)
+                    }
+                    toggleSettingsDrawer(false)
+                }
+            )
+        }
+
+        settingsDrawer.show("Seleccionar Fuente", items)
     }
 
-    val items = listOf(
-        PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
-        PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
-        PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", String.format("%.3f Hz", displayHz), hasSubmenu = false) {},
-        PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", audioInfo, hasSubmenu = false) {}
-    )
-    settingsDrawer.show("Info del stream", items)
-}
+    private fun switchStreamSource(newUrl: String, sourceName: String) {
+        val exo = player ?: return
+        saveCurrentProgress()
+        exo.stop()
+        exo.clearMediaItems()
+        showOsdMessage("Cambiando a: $sourceName")
 
-private fun openSourcesSubmenu() {
-val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()items.add(
-PlayerSettingsDrawer.SettingItem(
-id = "back",
-icon = "←",
-title = "Volver",
-hasSubmenu = false
-) { openMainSettingsMenu() }
-)sourceUrls.forEachIndexed { index, url ->
-val name = sourceNames.getOrNull(index)?.takeIf { it.isNotBlank() } ?: "Enlace #${index + 1}"
-val isCurrent = (url == currentUrl)items.add(
-PlayerSettingsDrawer.SettingItem(
-id = "src_$index",
-icon = if (isCurrent) "✓" else "",
-title = name,
-subtitle = if (isCurrent) "Reproduciendo ahora" else null,
-hasSubmenu = false
-) {
-if (!isCurrent) {
-switchStreamSource(url, name)
-}
-toggleSettingsDrawer(false)
-}
-)
-}settingsDrawer.show("Seleccionar Fuente", items)
-}
-private fun switchStreamSource(newUrl: String, sourceName: String) {
-val exo = player ?: return
-// Guarda el progreso exacto para continuar en el mismo segundo en la nueva fuente
-saveCurrentProgress()
-showOsdMessage("Cambiando a: $sourceName")
-val nextIntent = Intent(intent).apply {
-putExtra(EXTRA_STREAM_URL, newUrl)
-}
-setIntent(nextIntent)
-loadMedia(nextIntent, forceReload = true)
-}
+        val nextIntent = Intent(intent).apply {
+            putExtra(EXTRA_STREAM_URL, newUrl)
+        }
 
-private fun dp(value: Int): Int =
-    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
-
+        setIntent(nextIntent)
+        loadMedia(nextIntent, forceReload = true)
+    }
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     private fun showControlsWithTimeout(autoHide: Boolean) {
         tvUi.showControls(focusSeekBar = true)
