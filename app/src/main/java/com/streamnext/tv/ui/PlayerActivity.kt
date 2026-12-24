@@ -3,6 +3,7 @@ package com.streamnext.tv.ui
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.ActivityNotFoundException
 import android.graphics.Color
 import android.graphics.Typeface
 import android.hardware.display.DisplayManager
@@ -93,6 +94,41 @@ class PlayerActivity : ComponentActivity() {
         tvUi.hideOsd()
         keySeekStartPos = -1L
         keySeekAccumulated = 0L
+    }
+
+    private fun openInExternalPlayer() {
+        val url = currentUrl
+        if (url.isBlank()) return
+        player?.pause()
+
+        val title = intent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty()
+        val base = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(url), "video/*")
+            putExtra(Intent.EXTRA_TITLE, title)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        // Orden de preferencia; si ninguno está instalado, se muestra el selector
+        val preferred = listOf(
+            "com.brouken.player",       // Just Player
+            "org.videolan.vlc",         // VLC
+            "com.mxtech.videoplayer.ad" // MX Player
+        )
+        val installed = preferred.firstOrNull { pkg ->
+            runCatching { packageManager.getPackageInfo(pkg, 0) }.isSuccess
+        }
+
+        val launch = if (installed != null) {
+            Intent(base).setPackage(installed)
+        } else {
+            Intent.createChooser(base, "Abrir con")
+        }
+
+        try {
+            startActivity(launch)
+        } catch (e: ActivityNotFoundException) {
+            showOsdMessage("No hay reproductor externo instalado")
+        }
     }
 
     private val uiTicker = object : Runnable {
