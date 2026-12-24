@@ -45,6 +45,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import com.streamnext.tv.ui.PlayerNetwork
+import android.graphics.drawable.GradientDrawable
+import android.transition.TransitionManager
+import android.util.TypedValue
+import android.widget.LinearLayout
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
@@ -64,6 +68,9 @@ class PlayerActivity : ComponentActivity() {
     private var playerView: PlayerView? = null
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
+    private lateinit var rootSplitLayout: LinearLayout
+    private lateinit var playerContainer: FrameLayout
+    private lateinit var settingsDrawer: PlayerSettingsDrawer
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -197,43 +204,62 @@ class PlayerActivity : ComponentActivity() {
 
         memory = TrackMemory(this)
 
-        val rootLayout = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
+rootSplitLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    setBackgroundColor(Color.BLACK)
+}
 
-        val view = PlayerView(this).apply {
-            keepScreenOn = true
-            useController = false
-            subtitleView?.apply {
-                setApplyEmbeddedStyles(false)
-                setApplyEmbeddedFontSizes(false)
-                setFractionalTextSize(0.055f)
-                setStyle(
-                    CaptionStyleCompat(
-                        Color.WHITE,
-                        Color.TRANSPARENT,
-                        Color.TRANSPARENT,
-                        CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                        Color.BLACK,
-                        Typeface.DEFAULT_BOLD
-                    )
-                )
-            }
-        }
-        this.playerView = view
-        rootLayout.addView(
-            view,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
+playerContainer = FrameLayout(this).apply {
+    setBackgroundColor(Color.BLACK)
+}
+
+val view = PlayerView(this).apply {
+    keepScreenOn = true
+    useController = false
+    subtitleView?.apply {
+        setApplyEmbeddedStyles(false)
+        setApplyEmbeddedFontSizes(false)
+        setFractionalTextSize(0.055f)
+        setStyle(
+            CaptionStyleCompat(
+                Color.WHITE,
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                Color.BLACK,
+                Typeface.DEFAULT_BOLD
             )
         )
+    }
+}
+this.playerView = view
+playerContainer.addView(
+    view,
+    FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+    )
+)
 
-        tvUi = PlayerTvUi(this)
-        tvUi.attachToRoot(rootLayout)
-        setupUiListeners()
+tvUi = PlayerTvUi(this)
+tvUi.attachToRoot(playerContainer)
 
-        setContentView(rootLayout)
+settingsDrawer = PlayerSettingsDrawer(this) {
+    toggleSettingsDrawer(false)
+}
+
+rootSplitLayout.addView(
+    playerContainer,
+    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+)
+rootSplitLayout.addView(
+    settingsDrawer.container,
+    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.38f)
+)
+
+setupUiListeners()
+setContentView(rootSplitLayout)
+
 
         player = createPlayer(view)
         loadMedia(intent, forceReload = true)
@@ -263,27 +289,9 @@ class PlayerActivity : ComponentActivity() {
             }
         }
 
-        tvUi.btnSubtitles.setOnClickListener {
-            resetHideTimer()
-            showTrackDialog(C.TRACK_TYPE_TEXT, "Seleccionar Subtítulos")
+        tvUi.btnSettings.setOnClickListener {
+             toggleSettingsDrawer(true)
         }
-
-        tvUi.btnAudio.setOnClickListener {
-            resetHideTimer()
-            showTrackDialog(C.TRACK_TYPE_AUDIO, "Seleccionar Audio")
-        }
-
-        tvUi.btnResize.setOnClickListener {
-            resetHideTimer()
-            cycleResizeMode()
-        }
-
-        tvUi.btnInfo.setOnClickListener {
-            resetHideTimer()
-            showStreamInfoDialog()
-        }
-
-        tvUi.btnExternal.setOnClickListener { openInExternalPlayer() }
 
         tvUi.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -546,10 +554,6 @@ private fun createPlayer(
         }
 
         tvUi.updateBadges(videoFormat, audioFormat)
-        if (audioFormat != null) {
-            val lang = audioFormat.language?.uppercase() ?: "AUTO"
-            tvUi.btnAudio.text = "Audio: $lang"
-        }
     }
 
     private fun applyRememberedTracks(tracks: Tracks) {
@@ -687,7 +691,6 @@ private fun createPlayer(
         resizeIndex = (resizeIndex + 1) % resizeModes.size
         view.resizeMode = resizeModes[resizeIndex]
         val name = resizeNames[resizeIndex]
-        tvUi.btnResize.text = name
         showOsdMessage("Pantalla: $name")
     }
 
