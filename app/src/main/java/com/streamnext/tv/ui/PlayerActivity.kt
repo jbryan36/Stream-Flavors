@@ -247,6 +247,8 @@ class PlayerActivity : ComponentActivity() {
             showStreamInfoDialog()
         }
 
+        tvUi.btnExternal.setOnClickListener { openInExternalPlayer() }
+
         tvUi.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
