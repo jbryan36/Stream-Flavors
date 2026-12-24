@@ -135,7 +135,7 @@ class PlayerTvUi(private val context: Context) {
         }
         footerRow.addView(timeRemainingText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        btnSkip85 = createTvPillButton("Saltar Intro")
+        btnSkip85 = createTvPillButton("▶\uFE0E|  Saltar Intro")
         btnSubtitles = createTvPillButton("Subtítulos")
         btnAudio = createTvPillButton("Audio")
         btnResize = createTvPillButton("Ajustar")
@@ -157,7 +157,7 @@ class PlayerTvUi(private val context: Context) {
         bottomContainer.addView(footerRow)
 
         floatingSkipButton = TextView(context).apply {
-            text = "Saltar Intro"
+            text = "▶\uFE0E|  Saltar Intro"
             setTextColor(Color.parseColor("#F5FFFFFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
