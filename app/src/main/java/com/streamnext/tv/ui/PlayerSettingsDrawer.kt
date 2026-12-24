@@ -37,7 +37,7 @@ class PlayerSettingsDrawer(
     init {
         container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0D1015"))
+            setBackgroundColor(Color.parseColor("#000000"))
             setPadding(dp(24), dp(32), dp(28), dp(24))
             visibility = View.GONE
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
@@ -54,10 +54,16 @@ class PlayerSettingsDrawer(
 
         val scrollView = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            clipChildren = false
         }
 
         itemsContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipToPadding = false
+            clipChildren = false
+            // Este padding lateral deja espacio para que el zoom 1.02x nunca se corte
+            setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         scrollView.addView(itemsContainer)
         container.addView(scrollView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
