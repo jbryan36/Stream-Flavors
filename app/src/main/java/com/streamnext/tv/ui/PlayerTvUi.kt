@@ -41,6 +41,7 @@ class PlayerTvUi(private val context: Context) {
     val btnAudio: Button
     val btnResize: Button
     val btnInfo: Button
+    val btnExternal: Button
     val floatingSkipButton: TextView
     val osdToastText: TextView
 
