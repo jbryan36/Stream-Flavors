@@ -145,7 +145,7 @@ class PlayerTvUi(private val context: Context) {
             footerRow.addView(btn)
         }
 
-        seekBar.nextFocusDownId = btnAudio.id
+        seekBar.nextFocusDownId = btnSettings.id
         bottomContainer.addView(footerRow)
 
         floatingSkipButton = TextView(context).apply {
