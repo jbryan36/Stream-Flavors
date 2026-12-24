@@ -22,6 +22,8 @@ class SourceAdapter(
         notifyDataSetChanged()
     }
 
+    fun getCurrentItems(): List<StreamSourceItem> = items
+
     inner class SourceViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val container: View = itemView.findViewById(R.id.card_source_container)
         private val sourceName: TextView = itemView.findViewById(R.id.tv_source_name)
