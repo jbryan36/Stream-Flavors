@@ -755,6 +755,13 @@ private fun createPlayer(
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val exo = player ?: return super.onKeyDown(keyCode, event)
+                if (settingsDrawer.isOpen) {
+                if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    toggleSettingsDrawer(false)
+                    return true
+                    }
+            return super.onKeyDown(keyCode, event)
+        }
 
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
