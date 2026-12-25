@@ -3,7 +3,7 @@
     android:id="@+id/overlay_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#99111622">
+    android:background="#B3111622">
 
    <LinearLayout
         android:id="@+id/sidebar_panel"
