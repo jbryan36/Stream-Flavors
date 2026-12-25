@@ -4,27 +4,27 @@
         <shape android:shape="rectangle">
             <solid android:color="#243B55" />
             <corners android:radius="14dp" />
-            <stroke
+            <!-- stroke
                 android:width="2dp"
-                android:color="#93C5FD" />
+                android:color="#93C5FD" /> -->
         </shape>
     </item>
     <item android:state_selected="true">
         <shape android:shape="rectangle">
             <solid android:color="#1A2B3D" />
             <corners android:radius="14dp" />
-            <stroke
+            <!-- stroke
                 android:width="1.5dp"
-                android:color="#60A5FA" />
+                android:color="#60A5FA" /> -->
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#141C29" />
             <corners android:radius="14dp" />
-            <stroke
+            <!-- stroke
                 android:width="1dp"
-                android:color="#1EFFFFFF" />
+                android:color="#1EFFFFFF" /> -->
         </shape>
     </item>
 </selector>
