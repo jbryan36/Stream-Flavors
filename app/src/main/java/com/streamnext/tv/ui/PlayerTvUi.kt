@@ -105,9 +105,7 @@ class PlayerTvUi(private val context: Context) {
             max = 1000
             isFocusable = true
             isFocusableInTouchMode = false
-            setPadding(0, dp(8), 0, dp(8))
-            clipChildren = false
-            clipToPadding = false  
+            setPadding(0, dp(8), 0, dp(8))  
             progressDrawable.setTint(Color.WHITE)
             thumb?.setTint(Color.WHITE)
         }
