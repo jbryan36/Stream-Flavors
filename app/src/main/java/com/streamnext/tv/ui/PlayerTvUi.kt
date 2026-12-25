@@ -62,6 +62,8 @@ class PlayerTvUi(private val context: Context) {
             setPadding(dp(48), dp(40), dp(48), dp(32))
             visibility = View.GONE
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+            clipChildren = false
+            clipToPadding = false  
         }
 
         badgeRow = LinearLayout(context).apply {
@@ -104,6 +106,8 @@ class PlayerTvUi(private val context: Context) {
             isFocusable = true
             isFocusableInTouchMode = false
             setPadding(0, dp(8), 0, dp(8))
+            clipChildren = false
+            clipToPadding = false  
             progressDrawable.setTint(Color.WHITE)
             thumb?.setTint(Color.WHITE)
         }
@@ -181,6 +185,8 @@ class PlayerTvUi(private val context: Context) {
     }
 
     fun attachToRoot(root: FrameLayout) {
+        root.clipChildren = false
+        root.clipToPadding = false
         root.addView(
             bottomContainer,
             FrameLayout.LayoutParams(
