@@ -148,7 +148,7 @@ class PlayerSettingsDrawer(
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(28), dp(20), dp(28), dp(20))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             isFocusable = true
             isFocusableInTouchMode = false
             layoutParams = LinearLayout.LayoutParams(
