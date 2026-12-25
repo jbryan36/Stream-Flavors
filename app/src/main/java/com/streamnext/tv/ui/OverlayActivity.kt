@@ -592,7 +592,7 @@ class OverlayActivity : FragmentActivity() {
         val playerIntent = Intent(this, PlayerActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(PlayerActivity.EXTRA_STREAM_URL, chosen.streamUrl)
-            putExtra(PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle.ifBlank { currentTitle })
+            putExtra(PlayerActivity.EXTRA_STREAM_TITLE, chosen.releaseTitle.substringBefore("·").substringBefore("\n").trim().ifBlank { currentTitle })
             putStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_NAMES, sourceTitles)
             putStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_URLS, sourceUrls)
         }
