@@ -32,7 +32,9 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import android.util.Log
 import androidx.media3.common.PlaybackException
+import androidx.media3.exoplayer.analytics.EventLogger
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
@@ -92,6 +94,7 @@ class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private var trackSelector: BestAudioTrackSelector? = null
     private var playerView: PlayerView? = null
+    private var mpvAttempted = false
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootSplitLayout: LinearLayout
@@ -345,6 +348,22 @@ setContentView(rootSplitLayout)
         })
     }
 
+private fun tryMpvFallback() {
+    if (mpvAttempted) return
+    mpvAttempted = true
+
+    val position = player?.currentPosition ?: 0L
+    val wasPlaying = player?.playWhenReady ?: true
+
+    player?.release()
+    player = null
+
+    startMpvPlayback(
+        positionMs = position,
+        autoPlay = wasPlaying
+    )
+}
+
 private fun createPlayer(
     view: PlayerView,
     proxyHeaders: Map<String, String> = emptyMap()
@@ -397,6 +416,34 @@ private fun createPlayer(
         .also { exo ->
             exo.setAudioAttributes(audioAttributes, true)
             exo.addListener(playerListener)
+            exo.addAnalyticsListener(EventLogger())
+
+exo.addListener(object : Player.Listener {
+
+    override fun onPlayerError(error: PlaybackException) {
+        Log.e(
+            "STREAM_ENGINE",
+            "Error: ${error.errorCodeName}",
+            error
+        )
+    }
+
+    override fun onPlaybackStateChanged(state: Int) {
+        val name = when (state) {
+            Player.STATE_IDLE -> "IDLE"
+            Player.STATE_BUFFERING -> "BUFFERING"
+            Player.STATE_READY -> "READY"
+            Player.STATE_ENDED -> "ENDED"
+            else -> "UNKNOWN"
+        }
+
+        Log.d("STREAM_ENGINE", "Estado: $name")
+    }
+
+    override fun onIsLoadingChanged(isLoading: Boolean) {
+        Log.d("STREAM_ENGINE", "Cargando: $isLoading")
+    }
+})
             view.player = exo
         }
 }
@@ -464,7 +511,8 @@ private fun createPlayer(
         BestAudioTrackSelector.clearDetectedObjectAudio()
         exo.setMediaItem(mediaItemBuilder.build())
 
-        prepareWithMkvFrameRate(exo, uri)
+        exo.prepare()
+        exo.playWhenReady = true
         showControlsWithTimeout(autoHide = true)
     }
 
