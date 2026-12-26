@@ -687,7 +687,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
     playerContainer.layoutParams = lp
 }
 
-    private fun openMainSettingsMenu() {
+    private fun openMainSettingsMenu(focusItemId: String? = null) {
         val exo = player ?: return
         val tracks = exo.currentTracks
 
@@ -760,7 +760,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
                 hasSubmenu = false
             ) {
                 cycleResizeMode()
-                openMainSettingsMenu()
+                openMainSettingsMenu(focusItemId = "resize")
             }
         )
 
@@ -787,7 +787,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
             }
         )
 
-        settingsDrawer.show("Configuración", items, delayMs = 120L)
+        settingsDrawer.show("Configuración", items, delayMs = 120L, focusItemId = focusItemId)
     }
 
     private fun openTrackSubmenu(trackType: Int, title: String) {
