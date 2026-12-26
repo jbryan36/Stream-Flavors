@@ -132,10 +132,9 @@ class OverlayActivity : FragmentActivity() {
                 statusDetail = "Seleccionado: ${selectedItem.quality} · ${selectedItem.sourceName}"
             )
             playButton.isEnabled = true
-            refreshPlayGlowAnimation()
-            playButton.post {
+            playButton.postDelayed( {
                 playButton.requestFocus()
-            }
+            }, 60L)
         }
 
         sourcesRecyclerView.apply {
