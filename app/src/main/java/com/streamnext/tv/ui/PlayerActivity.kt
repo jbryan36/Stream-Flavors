@@ -71,7 +71,7 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.interpolator.view.animation.FastOutSlowInInterpolator
+import android.view.animation.DecelerateInterpolator
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
