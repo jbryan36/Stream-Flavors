@@ -7,7 +7,7 @@
 
    <LinearLayout
         android:id="@+id/sidebar_panel"
-        android:layout_width="298dp"
+        android:layout_width="287dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
         android:layout_marginTop="16dp"
@@ -122,20 +122,36 @@
                 android:nextFocusDown="@id/btn_play" />
         </FrameLayout>
 
-        <Button
-            android:id="@+id/btn_play"
+        <!-- Contenedor del botón PLAY con luz trasera difuminada -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="38dp"
-            android:background="@drawable/bg_play_button"
-            android:enabled="false"
-            android:focusable="true"
-            android:minHeight="0dp"
-            android:nextFocusUp="@id/rv_sources"
-            android:paddingVertical="0dp"
-            android:text="▶  PLAY"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <View
+                android:id="@+id/play_ambient_glow"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_margin="-5dp"
+                android:alpha="0"
+                android:background="@drawable/bg_play_ambient_glow" />
+
+            <Button
+                android:id="@+id/btn_play"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_play_button"
+                android:enabled="false"
+                android:focusable="true"
+                android:minHeight="0dp"
+                android:nextFocusUp="@id/rv_sources"
+                android:paddingVertical="0dp"
+                android:text="▶  PLAY"
+                android:textColor="@color/play_button_text"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </FrameLayout>
 
     </LinearLayout>
 </FrameLayout>
