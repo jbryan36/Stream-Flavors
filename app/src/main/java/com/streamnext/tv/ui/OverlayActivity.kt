@@ -1,5 +1,8 @@
 package com.streamnext.tv.ui
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -74,6 +77,8 @@ class OverlayActivity : FragmentActivity() {
     private lateinit var statusSubtitle: TextView
     private lateinit var sourcesRecyclerView: RecyclerView
     private lateinit var playButton: Button
+    private lateinit var playAmbientGlow: View
+    private var playGlowAnimator: ObjectAnimator? = null
     private lateinit var sourceAdapter: SourceAdapter
     private lateinit var seasonSelector: Button
     private lateinit var episodeSelector: Button
@@ -121,6 +126,11 @@ class OverlayActivity : FragmentActivity() {
                 selectedSourceId = selectedItem.id,
                 statusDetail = "Seleccionado: ${selectedItem.quality} · ${selectedItem.sourceName}"
             )
+            playButton.isEnabled = true
+            refreshPlayGlowAnimation()
+            playButton.post {
+                playButton.requestFocus()
+            }
         }
 
         sourcesRecyclerView.apply {
@@ -423,6 +433,7 @@ class OverlayActivity : FragmentActivity() {
 
                 playButton.isEnabled = state.isPlayEnabled
                 playButton.alpha = if (state.isPlayEnabled) 1.0f else 0.45f
+                refreshPlayGlowAnimation()
 
                 if (state.badgeType == StatusBadgeType.READY && !initialFocusApplied) {
                     initialFocusApplied = true
@@ -560,6 +571,40 @@ class OverlayActivity : FragmentActivity() {
             }
         }
     }
+
+private fun refreshPlayGlowAnimation() {
+    playGlowAnimator?.cancel()
+
+    if (playButton.isEnabled && !playButton.isFocused) {
+        playAmbientGlow.alpha = 0.95f
+        playGlowAnimator = ObjectAnimator.ofFloat(playAmbientGlow, View.ALPHA, 0.95f, 0.25f).apply {
+            duration = 1300L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
+    } else {
+        playAmbientGlow.alpha = 0f
+    }
+}
+
+override fun onResume() {
+    super.onResume()
+    isLaunchingPlayer = false
+    refreshPlayGlowAnimation()
+}
+
+override fun onPause() {
+    super.onPause()
+    playGlowAnimator?.cancel()
+}
+
+override fun onDestroy() {
+    playGlowAnimator?.cancel()
+    playGlowAnimator = null
+    super.onDestroy()
+}
 
     private fun launchSelectedSource() {
         val current = _uiState.value
