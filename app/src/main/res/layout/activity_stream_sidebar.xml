@@ -7,7 +7,7 @@
 
    <LinearLayout
         android:id="@+id/sidebar_panel"
-        android:layout_width="315dp"
+        android:layout_width="298dp"
         android:layout_height="match_parent"
         android:layout_gravity="end"
         android:layout_marginTop="16dp"
