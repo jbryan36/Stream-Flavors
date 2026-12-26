@@ -92,6 +92,6 @@ dependencies {
     implementation 'androidx.media3:media3-effect:1.5.1'
     implementation 'androidx.media3:media3-exoplayer-workmanager:1.5.1'
     implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.5.0+1'
-    implementation 'io.github.abdallahmehiz:mpv-android-lib:0.2.2'
+    implementation 'io.github.abdallahmehiz:mpv-android-lib:0.1.12'
     // implementation fileTree(dir: 'libs', include: ['*.aar'])
 }
