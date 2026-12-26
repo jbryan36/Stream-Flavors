@@ -352,14 +352,22 @@ private fun createPlayer(
     val renderersFactory = DefaultRenderersFactory(this).apply {
         setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         setEnableDecoderFallback(true)
+        // Clave en Android 12+ (Chromecast Google TV) para evitar micro-tirones y desincronización A/V:
+        forceEnableMediaCodecAsynchronousQueueing()
     }
 
     val dataSourceFactory = PlayerNetwork.createDataSourceFactory(this, proxyHeaders)
 
+    // Búfer equilibrado para la RAM del Chromecast sin disparar Garbage Collection:
     val loadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(45_000, 150_000, 2_500, 5_000)
-        .setTargetBufferBytes(80 * 1024 * 1024)
-        .setPrioritizeTimeOverSizeThresholds(false)
+        .setBufferDurationsMs(
+            20_000, // minBufferMs: 20s constantes en memoria
+            50_000, // maxBufferMs: 50s máximo
+            2_500,  // bufferForPlaybackMs: inicio rápido
+            5_000   // bufferForPlaybackAfterRebufferMs
+        )
+        .setTargetBufferBytes(45 * 1024 * 1024) // 45 MB seguros para no saturar RAM del Chromecast
+        .setPrioritizeTimeOverSizeThresholds(true) // Prioriza mantener siempre los 20s de tiempo
         .build()
 
     val selector = BestAudioTrackSelector(this).apply {
@@ -381,7 +389,8 @@ private fun createPlayer(
         .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(dataSourceFactory))
         .setTrackSelector(selector)
         .setLoadControl(loadControl)
-        .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS)
+        // Deja que MatroskaHeader controle el cambio de Hz sin conflictos dobles:
+        .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
         .setSeekBackIncrementMs(10_000L)
         .setSeekForwardIncrementMs(10_000L)
         .build()
@@ -890,6 +899,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
 
         val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display?.mode?.refreshRate ?: 60f
+            exo.videoDecoderCounters?.droppedBufferCount ?: 0
         } else {
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.refreshRate
