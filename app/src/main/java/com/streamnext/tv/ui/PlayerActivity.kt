@@ -850,7 +850,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         lp.width = 0
         lp.weight = 0.62f
        // Márgenes más equilibrados para que el recuadro no quede tan aplastado
-        lp.setMargins(dp(28), dp(36), dp(22), dp(36))
+        lp.setMargins(dp(28), dp(44), dp(22), dp(44))
         // Fondo ligeramente más claro en el padre para que resalte el recuadro negro
         rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
         playerContainer.background = GradientDrawable().apply {
@@ -986,7 +986,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
             }
         )
 
-        settingsDrawer.show("Configuración", items, delayMs = 120L, focusItemId = focusItemId)
+        settingsDrawer.show("Configuración", items, delayMs = 240L, focusItemId = focusItemId)
     }
 
     private fun openTrackSubmenu(trackType: Int, title: String) {
