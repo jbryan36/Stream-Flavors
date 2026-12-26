@@ -49,6 +49,11 @@ class MpvPlayerView @JvmOverloads constructor(
         // Reservado para opciones posteriores a la inicialización.
     }
 
+    override fun observeProperties() {
+        // No necesitamos observar propiedades todavía.
+       // Se añadirán cuando conectemos los controles de reproducción.
+    }
+
     /**
      * Inicializa la instancia MPV.
      * Debe llamarse antes de comenzar la reproducción.
