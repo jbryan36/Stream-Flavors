@@ -13,7 +13,12 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.interpolator.view.animation.FastOutSlowInInterpolator
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import android.view.animation.DecelerateInterpolator
 
 class PlayerSettingsDrawer(
     private val context: Context,
