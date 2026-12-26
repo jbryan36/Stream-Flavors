@@ -153,10 +153,10 @@ class OverlayActivity : FragmentActivity() {
         routeIncomingIntent(intent, isNewIntent = true)
     }
 
-    override fun onResume() {
-        super.onResume()
-        isLaunchingPlayer = false
-    }
+    //override fun onResume() {
+        //super.onResume()
+        //isLaunchingPlayer = false
+    //}
 
     private fun routeIncomingIntent(incoming: Intent?, isNewIntent: Boolean = false) {
         val dataUri = incoming?.data
