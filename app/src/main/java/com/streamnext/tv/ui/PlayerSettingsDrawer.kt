@@ -69,7 +69,7 @@ class PlayerSettingsDrawer(
         container.addView(scrollView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
-    fun show(title: String = "Configuración", items: List<SettingItem>) {
+    fun show(title: String = "Configuración", items: List<SettingItem>, delayMs: Long = 0L) {
         headerTitle.text = title
         itemsContainer.removeAllViews()
 
