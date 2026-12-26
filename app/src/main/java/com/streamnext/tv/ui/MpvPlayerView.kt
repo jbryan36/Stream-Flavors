@@ -3,7 +3,7 @@ package com.streamnext.tv.ui
 import android.content.Context
 import android.util.AttributeSet
 import `is`.xyz.mpv.BaseMPVView
-import `is`.xyz.mpv.MPVLib
+import `is`.xyz.mpv.MPV
 
 class MpvPlayerView @JvmOverloads constructor(
     context: Context,
