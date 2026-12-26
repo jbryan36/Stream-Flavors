@@ -3,11 +3,11 @@ package com.streamnext.tv.ui
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import android.widget.LinearLayout
-import com.streamnext.tv.data.BadgeKind
+import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
+import com.streamnext.tv.data.BadgeKind
 
 class SourceAdapter(
     private val onSourceSelected: (StreamSourceItem) -> Unit
@@ -15,6 +15,12 @@ class SourceAdapter(
 
     private var items: List<StreamSourceItem> = emptyList()
     private var selectedId: String? = null
+
+    init {
+        setHasStableIds(true)
+    }
+
+    override fun getItemId(position: Int): Long = items[position].id.hashCode().toLong()
 
     fun submitList(newItems: List<StreamSourceItem>, activeId: String?) {
         items = newItems
@@ -43,25 +49,34 @@ class SourceAdapter(
                 .joinToString(" · ")
 
             badgeRow.removeAllViews()
+            badgeRow.visibility = if (item.badges.isEmpty()) View.GONE else View.VISIBLE
             item.badges.forEach { badge ->
                 val chip = TextView(itemView.context).apply {
                     text = badge.label
-                    textSize = 12f
+                    textSize = 11f
                     setTextColor(0xFFE5E7EB.toInt())
-                    setPadding(14, 4, 14, 4)
+                    setPadding(12, 3, 12, 3)
                     setBackgroundColor(badgeColor(badge.kind))
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = 8 }
+                ).apply { marginEnd = 6 }
                 badgeRow.addView(chip, lp)
             }
 
             container.isSelected = item.id == selectedId
             container.setOnClickListener {
+                val previousIndex = items.indexOfFirst { it.id == selectedId }
+                val currentIndex = bindingAdapterPosition
                 selectedId = item.id
-                notifyDataSetChanged()
+
+                if (previousIndex != -1 && previousIndex != currentIndex) {
+                    notifyItemChanged(previousIndex)
+                }
+                if (currentIndex != RecyclerView.NO_POSITION) {
+                    notifyItemChanged(currentIndex)
+                }
                 onSourceSelected(item)
             }
         }
