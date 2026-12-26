@@ -786,7 +786,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
             }
         )
 
-        settingsDrawer.show("Configuración", items)
+        settingsDrawer.show("Configuración", items, delayMs = 120L)
     }
 
     private fun openTrackSubmenu(trackType: Int, title: String) {
