@@ -34,7 +34,6 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import android.util.Log
 import androidx.media3.common.PlaybackException
-import androidx.media3.exoplayer.analytics.EventLogger
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
@@ -422,16 +421,14 @@ private fun createPlayer(
         .build()
         .also { exo ->
             exo.setAudioAttributes(audioAttributes, true)
-            exo.addListener(playerListener)
-            exo.addAnalyticsListener(EventLogger())
+            exo.addListener(playerListener) 
+            exo.addListener(object : Player.Listener {
 
-exo.addListener(object : Player.Listener {
-
-    override fun onPlayerError(error: PlaybackException) {
-        Log.e(
-            "STREAM_ENGINE",
-            "Error: ${error.errorCodeName}",
-            error
+                override fun onPlayerError(error: PlaybackException) {
+                    Log.e(
+                        "STREAM_ENGINE",
+                       "Error: ${error.errorCodeName}",
+                       error
         )
     }
 
