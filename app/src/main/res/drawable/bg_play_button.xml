@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Deshabilitado: tono gris oscuro estilo tile de Google TV -->
+<selector xmlns:android="http://android.com">
+    <!-- 1. Deshabilitado: fundido con el panel (#202124) -->
     <item android:state_enabled="false">
         <shape android:shape="rectangle">
-            <solid android:color="#22262A" />
+            <solid android:color="#202124" />
             <corners android:radius="14dp" />
         </shape>
     </item>
 
-    <!-- Presionado (clic con OK/Enter) -->
+    <!-- 2. Presionado (clic OK/Enter) -->
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#1D4ED8" />
+            <solid android:color="#D2D5D9" />
             <corners android:radius="14dp" />
         </shape>
     </item>
 
-    <!-- Enfocado con control remoto: azul más luminoso para destacar -->
+    <!-- 3. Seleccionado/Enfocado con el control remoto: blanco oficial Google (#E8EAED) sin borde -->
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="#60A5FA" />
+            <solid android:color="#E8EAED" />
             <corners android:radius="14dp" />
         </shape>
     </item>
 
-    <!-- En reposo (habilitado pero sin foco): azul primario -->
+    <!-- 4. Activado (habilitado pero sin seleccionar): mantiene el color oscuro (#202124) -->
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#2563EB" />
+            <solid android:color="#202124" />
             <corners android:radius="14dp" />
         </shape>
     </item>
