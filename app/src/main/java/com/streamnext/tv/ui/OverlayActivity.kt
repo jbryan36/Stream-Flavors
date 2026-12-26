@@ -120,6 +120,11 @@ class OverlayActivity : FragmentActivity() {
         statusSubtitle = findViewById(R.id.tv_status_subtitle)
         sourcesRecyclerView = findViewById(R.id.rv_sources)
         playButton = findViewById(R.id.btn_play)
+        playAmbientGlow = findViewById(R.id.play_ambient_glow)
+
+        playButton.setOnFocusChangeListener { _, _ ->
+        refreshPlayGlowAnimation()
+        }
 
         sourceAdapter = SourceAdapter { selectedItem ->
             _uiState.value = _uiState.value.copy(
