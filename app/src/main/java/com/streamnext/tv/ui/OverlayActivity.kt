@@ -78,7 +78,6 @@ class OverlayActivity : FragmentActivity() {
     private lateinit var sourcesRecyclerView: RecyclerView
     private lateinit var playButton: Button
     private lateinit var playAmbientGlow: View
-    private var playGlowAnimator: ObjectAnimator? = null
     private lateinit var sourceAdapter: SourceAdapter
     private lateinit var seasonSelector: Button
     private lateinit var episodeSelector: Button
@@ -89,6 +88,7 @@ class OverlayActivity : FragmentActivity() {
     private var seriesEpisodes: List<SeriesMetaClient.Episode> = emptyList()
     private var loadedSeriesId: String? = null
     private var initialFocusApplied: Boolean = false
+    private var playGlowAnimator: ObjectAnimator? = null
 
     private var currentTitle: String = ""
     private var fetchJob: Job? = null
