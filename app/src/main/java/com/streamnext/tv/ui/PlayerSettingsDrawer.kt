@@ -13,11 +13,6 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 
 class PlayerSettingsDrawer(
@@ -75,7 +70,7 @@ class PlayerSettingsDrawer(
         container.addView(scrollView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
-    fun show(title: String = "Configuración", items: List<SettingItem>, delayMs: Long = 0L) {
+    fun show(title: String = "Configuración", items: List<SettingItem>, delayMs: Long = 0L, focusItemId: String? = null) {
         headerTitle.text = title
         itemsContainer.removeAllViews()
 
