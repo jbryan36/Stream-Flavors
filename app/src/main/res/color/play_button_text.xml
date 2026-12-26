@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://android.com">
+    <!-- Deshabilitado: texto apagado -->
+    <item android:state_enabled="false" android:color="#5F6368" />
+    <!-- Seleccionado/Enfocado (fondo blanco #E8EAED): texto oscuro #202124 -->
+    <item android:state_focused="true" android:color="#202124" />
+    <!-- Activado sin seleccionar (fondo #202124 + glow): texto blanco Google #E8EAED -->
+    <item android:color="#E8EAED" />
+</selector>
