@@ -95,6 +95,13 @@ class PlayerActivity : ComponentActivity() {
     private var trackSelector: BestAudioTrackSelector? = null
     private var playerView: PlayerView? = null
     private var mpvAttempted = false
+    private enum class EngineMode {
+       AUTO,
+       EXOPLAYER,
+       MPV
+   }
+
+    private var engineMode = EngineMode.AUTO
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootSplitLayout: LinearLayout
@@ -358,10 +365,10 @@ private fun tryMpvFallback() {
     player?.release()
     player = null
 
-    startMpvPlayback(
-        positionMs = position,
-        autoPlay = wasPlaying
-    )
+    //startMpvPlayback(
+      //  positionMs = position,
+       // autoPlay = wasPlaying
+   // )
 }
 
 private fun createPlayer(
@@ -715,6 +722,35 @@ exo.addListener(object : Player.Listener {
         showOsdMessage("Pantalla: $name")
     }
 
+private fun openEngineSubmenu() {
+    val items = listOf(
+        PlayerSettingsDrawer.SettingItem(
+            "engine_auto", "✓", "Automático",
+            hasSubmenu = false
+        ) {
+            engineMode = EngineMode.AUTO
+            openMainSettingsMenu("engine")
+        },
+        PlayerSettingsDrawer.SettingItem(
+            "engine_exo", "▶", "ExoPlayer",
+            hasSubmenu = false
+        ) {
+            engineMode = EngineMode.EXOPLAYER
+            openMainSettingsMenu("engine")
+        },
+        PlayerSettingsDrawer.SettingItem(
+            "engine_mpv", "▶", "MPV",
+            subtitle = "Pendiente de integración",
+            hasSubmenu = false
+        ) {
+            showOsdMessage("MPV todavía no está integrado")
+            openMainSettingsMenu("engine")
+        }
+    )
+
+    settingsDrawer.show("Motor de reproducción", items)
+}    
+
 private fun toggleSettingsDrawer(open: Boolean) {
     TransitionManager.beginDelayedTransition(rootSplitLayout)
     val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
@@ -830,6 +866,22 @@ private fun toggleSettingsDrawer(open: Boolean) {
                 subtitle = activeVideo,
                 hasSubmenu = true
             ) { openStreamInfoSubmenu() }
+        )
+
+        items.add(
+           PlayerSettingsDrawer.SettingItem(
+               id = "engine",
+               icon = "⚙",
+               title = "Motor de reproducción",
+               subtitle = when (engineMode) {
+               EngineMode.AUTO -> "Automático"
+               EngineMode.EXOPLAYER -> "ExoPlayer"
+               EngineMode.MPV -> "MPV"
+               },
+               hasSubmenu = true
+           )  {
+              openEngineSubmenu()
+           }
         )
 
         items.add(
