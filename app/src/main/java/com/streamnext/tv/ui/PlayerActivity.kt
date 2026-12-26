@@ -93,6 +93,8 @@ class PlayerActivity : ComponentActivity() {
     private var trackSelector: BestAudioTrackSelector? = null
     private var playerView: PlayerView? = null
     private var mpvAttempted = false
+    private var mpvActive = false
+    private var mpvEngine: MpvPlayerEngine? = null
     private enum class EngineMode {
        AUTO,
        EXOPLAYER,
@@ -197,7 +199,16 @@ class PlayerActivity : ComponentActivity() {
     private val playerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "Error (${error.errorCodeName}): ${error.message}", error)
-            Toast.makeText(this@PlayerActivity, "Error: ${error.errorCodeName}", Toast.LENGTH_SHORT).show()
+
+            if (engineMode == EngineMode.AUTO && !mpvAttempted) {
+                tryMpvFallback()
+            } else {
+                Toast.makeText(
+                    this@PlayerActivity,
+                   "Error: ${error.errorCodeName}",
+                   Toast.LENGTH_SHORT
+               ).show()
+           }
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -353,20 +364,71 @@ setContentView(rootSplitLayout)
         })
     }
 
+private fun startMpvPlayback(
+    positionMs: Long = 0L,
+    autoPlay: Boolean = true
+) {
+    if (currentUrl.isBlank()) return
+
+    try {
+        player?.pause()
+        player?.stop()
+
+        val engine = mpvEngine ?: MpvPlayerEngine(
+            this,
+            playerContainer,
+            playerView
+        ).also {
+            mpvEngine = it
+        }
+
+        engine.play(currentUrl)
+
+        if (positionMs > 0L) {
+            engine.seekTo(positionMs)
+        }
+
+        if (!autoPlay) {
+            engine.pause()
+        }
+
+        mpvActive = true
+        playerView?.keepScreenOn = autoPlay
+
+        showControlsWithTimeout(autoHide = autoPlay)
+
+        Log.d(TAG, "Reproducción iniciada con MPV")
+
+    } catch (e: Exception) {
+        Log.e(TAG, "No se pudo iniciar MPV", e)
+
+        mpvActive = false
+        mpvEngine?.release()
+        mpvEngine = null
+
+        Toast.makeText(
+            this,
+            "No se pudo iniciar MPV",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
 private fun tryMpvFallback() {
-    if (mpvAttempted) return
+    if (engineMode != EngineMode.AUTO) return
+    if (mpvAttempted || mpvActive) return
+
     mpvAttempted = true
 
     val position = player?.currentPosition ?: 0L
     val wasPlaying = player?.playWhenReady ?: true
 
-    player?.release()
-    player = null
+    Log.w(TAG, "Intentando cambiar de ExoPlayer a MPV")
 
-    //startMpvPlayback(
-      //  positionMs = position,
-       // autoPlay = wasPlaying
-   // )
+    startMpvPlayback(
+        positionMs = position,
+        autoPlay = wasPlaying
+    )
 }
 
 private fun createPlayer(
@@ -484,6 +546,7 @@ private fun createPlayer(
         mediaIdentity = MediaIdentity.fromUri(uri)
         val fallbackTitle = sourceIntent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty().trim()
         tvUi.updateTitle(mediaIdentity, fallbackTitle)
+        mpvAttempted = false
 
         val showKey = getShowKey()
         val rememberedAudio = memory.getRememberedAudio(showKey)
@@ -512,10 +575,28 @@ private fun createPlayer(
         }
 
         BestAudioTrackSelector.clearDetectedObjectAudio()
-        exo.setMediaItem(mediaItemBuilder.build())
 
+        if (engineMode == EngineMode.MPV) {
+            val savedPosition = memory.getProgress(getMediaKey())
+
+            startMpvPlayback(
+                positionMs = savedPosition,
+                autoPlay = true
+            )
+            return
+        }
+
+        // Si venimos de MPV, liberamos su motor antes de volver a ExoPlayer.
+        if (mpvActive || mpvEngine != null) {
+            mpvEngine?.release()
+            mpvEngine = null
+            mpvActive = false
+        }
+
+        exo.setMediaItem(mediaItemBuilder.build())
         exo.prepare()
         exo.playWhenReady = true
+
         showControlsWithTimeout(autoHide = true)
     }
 
@@ -736,12 +817,24 @@ private fun openEngineSubmenu() {
         },
         PlayerSettingsDrawer.SettingItem(
             "engine_mpv", "▶", "MPV",
-            subtitle = "Pendiente de integración",
+            subtitle = "Motor experimental",
             hasSubmenu = false
         ) {
-            showOsdMessage("MPV todavía no está integrado")
-            openMainSettingsMenu("engine")
-        }
+           val position = if (mpvActive) {
+               mpvEngine?.getCurrentPosition() ?: 0L
+           } else {
+               player?.currentPosition ?: 0L
+           }
+
+           engineMode = EngineMode.MPV
+
+           startMpvPlayback(
+               positionMs = position,
+               autoPlay = true
+           )
+
+           openMainSettingsMenu("engine")
+       }
     )
 
     settingsDrawer.show("Motor de reproducción", items)
@@ -1179,6 +1272,9 @@ private fun toggleSettingsDrawer(open: Boolean) {
         player = null
         playerView?.player = null
         backgroundExecutor.shutdownNow()
+        mpvEngine?.release()
+        mpvEngine = null
+        mpvActive = false
         super.onDestroy()
     }
 }
