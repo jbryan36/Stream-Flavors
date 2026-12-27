@@ -907,7 +907,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         lp.width = 0
         lp.weight = 0.62f
        // Márgenes más equilibrados para que el recuadro no quede tan aplastado
-        lp.setMargins(dp(30), dp(48), dp(24), dp(48))
+        lp.setMargins(dp(30), dp(32), dp(24), dp(32))
         // Fondo ligeramente más claro en el padre para que resalte el recuadro negro
         rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
         playerContainer.background = GradientDrawable().apply {
@@ -920,7 +920,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         if (settingsDrawer.isOpen) settingsDrawer.hide()
         lp.width = 0
         lp.weight = 1f
-        lp.setMargins(0, 0, 0, 0)
+        lp.setMargins(0, 22, 0, 22)
         playerContainer.clipToOutline = false
         showControlsWithTimeout(autoHide = true)
     }
