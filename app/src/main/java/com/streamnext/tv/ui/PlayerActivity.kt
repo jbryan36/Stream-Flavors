@@ -94,7 +94,7 @@ class PlayerActivity : ComponentActivity() {
     private var playerView: PlayerView? = null
     private var mpvAttempted = false
     private var mpvActive = false
-    private var mpvEngine: MpvPlayerEngine? = null
+    private var mpvEngine: MpvFuntions? = null
     private enum class EngineMode {
        AUTO,
        EXOPLAYER,
@@ -447,7 +447,7 @@ private fun startMpvPlayback(
         player?.pause()
         player?.stop()
 
-        val engine = mpvEngine ?: MpvPlayerEngine(
+        val engine = mpvEngine ?: MpvFuntions(
             this,
             playerContainer,
             playerView
