@@ -14,7 +14,7 @@ class MpvPlayerView @JvmOverloads constructor(
 
     // Opciones aplicadas antes de inicializar libmpv.
     override fun initOptions() {
-        mpv.setOptionString("hwdec", "mediacodec-copy")
+        mpv.setOptionString("hwdec", "auto-safe")
         mpv.setOptionString("vo", "gpu")
         mpv.setOptionString("gpu-context", "android")
         mpv.setOptionString("opengl-es", "yes")
