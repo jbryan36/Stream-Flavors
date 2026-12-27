@@ -176,39 +176,28 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-private val uiTicker = object : Runnable {
-    override fun run() {
-           if (mpvFunctions.isActive) {
-               mpvFunctions.tickUi()
-               mainHandler.postDelayed(this, 500L)
-               return
-           }
+    private val uiTicker = object : Runnable {
+        override fun run() {
+            if (mpvFunctions.isActive) {
+                mpvFunctions.tickUi()
+            } else {
+                val exo = player
+                if (exo != null) {
+                    val pos = exo.currentPosition
+                    val dur = exo.duration
 
-                tvUi.updateTimes(
-                    pos,
-                    dur,
-                    engine.getSpeed()
-                )
+                    tvUi.updateTimes(
+                        pos,
+                        dur,
+                        exo.playbackParameters.speed
+                    )
 
-                updateSkipSegmentState(pos, dur)
+                    updateSkipSegmentState(pos, dur)
+                }
             }
-        } else {
-            val exo = player
-            if (exo != null) {
-                val pos = exo.currentPosition
-                val dur = exo.duration
-
-                tvUi.updateTimes(
-                    pos,
-                    dur,
-                    exo.playbackParameters.speed
-                )
-
-                updateSkipSegmentState(pos, dur)
-            }
+            mainHandler.postDelayed(this, 500L)
         }
-
-        mainHandler.postDelayed(this, 500L)
+    }
 
     private val progressSaverTicker = object : Runnable {
         override fun run() {
