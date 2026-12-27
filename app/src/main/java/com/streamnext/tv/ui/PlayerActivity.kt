@@ -1230,14 +1230,16 @@ private fun toggleSettingsDrawer(open: Boolean) {
     private fun showControlsWithTimeout(autoHide: Boolean) {
         tvUi.showControls(focusSeekBar = true)
         mainHandler.removeCallbacks(hideControlsRunnable)
-        if (autoHide && player?.isPlaying == true) {
+        val playing = if (mpvFunctions.isActive) mpvFunctions.isPlaying() else (player?.isPlaying == true)
+        if (autoHide && playing) {
             mainHandler.postDelayed(hideControlsRunnable, CONTROLS_TIMEOUT_MS)
         }
     }
 
     private fun resetHideTimer() {
         mainHandler.removeCallbacks(hideControlsRunnable)
-        if (player?.isPlaying == true) {
+        val playing = if (mpvFunctions.isActive) mpvFunctions.isPlaying() else (player?.isPlaying == true)
+        if (playing) {
             mainHandler.postDelayed(hideControlsRunnable, CONTROLS_TIMEOUT_MS)
         }
     }
@@ -1249,6 +1251,20 @@ private fun toggleSettingsDrawer(open: Boolean) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (settingsDrawer.isOpen) {
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                toggleSettingsDrawer(false)
+                return true
+            }
+            return super.onKeyDown(keyCode, event)
+        }
+
+        // Si MPV está activo, delega todo el control remoto (OK, flechas, atrás) a mpvFunctions:
+        if (mpvFunctions.isActive) {
+            if (mpvFunctions.handleKeyDown(keyCode)) return true
+            return super.onKeyDown(keyCode, event)
+        }
+        
         val exo = player ?: return super.onKeyDown(keyCode, event)
                 if (settingsDrawer.isOpen) {
                 if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
