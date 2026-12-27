@@ -15,7 +15,8 @@ class MpvFunctions(
     private val onShowOsd: (String) -> Unit,
     private val onShowControls: (Boolean) -> Unit,
     private val onResetHideTimer: () -> Unit,
-    private val onUpdateSkipSegment: (Long, Long) -> Unit
+    private val onUpdateSkipSegment: (Long, Long) -> Unit,
+    private val onKeepScreenOn: (Boolean) -> Unit = {}
 ) {
     private var engine: MpvPlayerEngine? = null
     var isActive: Boolean = false
@@ -50,7 +51,7 @@ class MpvFunctions(
         }
 
         isActive = true
-        exoPlayerView?.keepScreenOn = autoPlay
+        onKeepScreenOn(autoPlay)
         onShowControls(autoPlay)
     }
 
@@ -123,7 +124,7 @@ class MpvFunctions(
                 }
                 eng.togglePause()
                 val playing = !eng.isPaused()
-                exoPlayerView?.keepScreenOn = playing
+                onKeepScreenOn(playing)
                 onShowControls(playing)
                 return true
             }
