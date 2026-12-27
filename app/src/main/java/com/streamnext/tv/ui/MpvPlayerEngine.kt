@@ -103,7 +103,7 @@ class MpvPlayerEngine(
             }
             1 -> {
                 mpvView.setProp("panscan", 0.0)
-                mpvView.setProp("video-aspect-override", "16:9")
+                mpvView.setProp("video-aspect-override", screenAspect)
             }
             2 -> {
                 mpvView.setProp("video-aspect-override", "-1")
