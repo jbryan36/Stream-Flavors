@@ -60,12 +60,14 @@ class MpvFunctions(
         engine = null
         keySeekStartPos = -1L
         keySeekAccumulated = 0L
+        onKeepScreenOn(false)
     }
 
     fun isPlaying(): Boolean = isActive && (engine?.isPaused() == false)
 
     fun pause() {
         engine?.pause()
+        onKeepScreenOn(false)
     }
 
     fun seekTo(positionMs: Long) {
