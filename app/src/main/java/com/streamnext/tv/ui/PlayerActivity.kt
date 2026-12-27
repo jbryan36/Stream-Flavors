@@ -1131,6 +1131,25 @@ private fun toggleSettingsDrawer(open: Boolean) {
     }
 
     private fun openStreamInfoSubmenu() {
+        val displayHz: Float = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.mode?.refreshRate ?: 60f
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.refreshRate
+        }
+        val hzText = String.format(java.util.Locale.US, "%.3f Hz", displayHz)
+
+        if (mpvFunctions.isActive) {
+            val items = listOf(
+                PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
+                PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video (MPV)", mpvFunctions.getVideoSummary(), hasSubmenu = false) {},
+                PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
+                PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", mpvFunctions.getAudioSummary(), hasSubmenu = false) {}
+            )
+            settingsDrawer.show("Info del stream", items)
+            return
+        }
+
         val exo = player ?: return
         var videoInfo = "Desconocido"
         var audioInfo = "Desconocido"
@@ -1140,7 +1159,11 @@ private fun toggleSettingsDrawer(open: Boolean) {
                 if (group.isTrackSelected(i)) {
                     val fmt = group.getTrackFormat(i)
                     if (group.type == C.TRACK_TYPE_VIDEO) {
-                        val fps = if (fmt.frameRate > 0f) String.format("%.3f fps", fmt.frameRate) else "Auto fps"
+                        val fps = if (fmt.frameRate > 0f) {
+                            String.format(java.util.Locale.US, "%.3f fps", fmt.frameRate)
+                        } else {
+                            "Auto fps"
+                        }
                         videoInfo = "${fmt.width}x${fmt.height} · $fps"
                     } else if (group.type == C.TRACK_TYPE_AUDIO) {
                         audioInfo = "${BestAudioTrackSelector.languageName(fmt)} · ${BestAudioTrackSelector.describeCodec(fmt)}"
@@ -1149,17 +1172,10 @@ private fun toggleSettingsDrawer(open: Boolean) {
             }
         }
 
-        val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display?.mode?.refreshRate ?: 60f
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay.refreshRate
-        }
-
         val items = listOf(
             PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
             PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", String.format("%.3f Hz", displayHz), hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
             PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", audioInfo, hasSubmenu = false) {}
         )
         settingsDrawer.show("Info del stream", items)
