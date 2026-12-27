@@ -74,8 +74,8 @@
         
         <!-- Reproductor MPV -->
         <activity
-            android:name="com.streamnext.tv.ui.MpvActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:name=".ui.MpvActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
