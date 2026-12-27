@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -31,7 +32,6 @@ import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
-import android.util.Log
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
@@ -92,21 +92,11 @@ class PlayerActivity : ComponentActivity() {
     private var player: ExoPlayer? = null
     private var trackSelector: BestAudioTrackSelector? = null
     private var playerView: PlayerView? = null
-    private var mpvAttempted = false
-    private var mpvActive = false
-    private enum class EngineMode {
-       AUTO,
-       EXOPLAYER,
-       MPV
-   }
-
-    private var engineMode = EngineMode.AUTO
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootSplitLayout: LinearLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
-    private lateinit var mpvFunctions: MpvFunctions
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -178,16 +168,12 @@ class PlayerActivity : ComponentActivity() {
 
     private val uiTicker = object : Runnable {
         override fun run() {
-            if (mpvFunctions.isActive) {
-                mpvFunctions.tickUi()
-            } else {
-                val exo = player
-                if (exo != null) {
-                    val pos = exo.currentPosition
-                    val dur = exo.duration
-                    tvUi.updateTimes(pos, dur, exo.playbackParameters.speed)
-                    updateSkipSegmentState(pos, dur)
-                }
+            val exo = player
+            if (exo != null) {
+                val pos = exo.currentPosition
+                val dur = exo.duration
+                tvUi.updateTimes(pos, dur, exo.playbackParameters.speed)
+                updateSkipSegmentState(pos, dur)
             }
             mainHandler.postDelayed(this, 500L)
         }
@@ -203,16 +189,7 @@ class PlayerActivity : ComponentActivity() {
     private val playerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "Error (${error.errorCodeName}): ${error.message}", error)
-
-            if (engineMode == EngineMode.AUTO && !mpvAttempted) {
-                tryMpvFallback()
-            } else {
-                Toast.makeText(
-                    this@PlayerActivity,
-                   "Error: ${error.errorCodeName}",
-                   Toast.LENGTH_SHORT
-               ).show()
-           }
+            Toast.makeText(this@PlayerActivity, "Error: ${error.errorCodeName}", Toast.LENGTH_SHORT).show()
         }
 
         override fun onTracksChanged(tracks: Tracks) {
@@ -295,19 +272,6 @@ playerContainer.addView(
 tvUi = PlayerTvUi(this)
 tvUi.attachToRoot(playerContainer)
 
-mpvFunctions = MpvFunctions(
-    context = this,
-    container = playerContainer,
-    exoPlayerView = playerView,
-    tvUi = tvUi,
-    memory = memory,
-    onShowOsd = { showOsdMessage(it) },
-    onShowControls = { showControlsWithTimeout(it) },
-    onResetHideTimer = { resetHideTimer() },
-    onUpdateSkipSegment = { pos, dur -> updateSkipSegmentState(pos, dur) },
-    onKeepScreenOn = { setKeepScreenOn(it) }
-)
-
 settingsDrawer = PlayerSettingsDrawer(this) {
     toggleSettingsDrawer(false)
 }
@@ -329,95 +293,46 @@ setContentView(rootSplitLayout)
         loadMedia(intent, forceReload = true)
     }
 
-private fun setupUiListeners() {
-    tvUi.btnSkip85.setOnClickListener {
-        if (mpvActive) {
-            mpvFunctions.seekBy(85_000L)
-        } else {
+    private fun setupUiListeners() {
+        tvUi.btnSkip85.setOnClickListener {
             player?.let { exo ->
                 val target = (exo.currentPosition + 85_000L).coerceAtMost(
                     exo.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
                 )
                 exo.seekTo(target)
-            }
-        }
-
-        showOsdMessage("+01:25")
-        resetHideTimer()
-    }
-
-    tvUi.floatingSkipButton.setOnClickListener {
-        val seg = activeSkipSegment ?: return@setOnClickListener
-
-        dismissedSkipSegment = seg
-        tvUi.floatingSkipButton.visibility = View.GONE
-
-        val duration = if (mpvActive) {
-            mpvFunctions.getDuration() ?: 0L
-        } else {
-            player?.duration ?: 0L
-        }
-
-        val target = if (seg.endMs == C.TIME_END_OF_SOURCE) {
-            duration
-        } else {
-            seg.endMs
-        }
-
-        if (target > 0L) {
-            if (mpvActive) {
-                mpvFunctions.seekTo(target)
-            } else {
-                player?.seekTo(target)
-            }
-
-            showOsdMessage(seg.kind.label)
-        }
-    }
-
-    tvUi.btnSettings.setOnClickListener {
-        toggleSettingsDrawer(true)
-    }
-
-    tvUi.seekBar.setOnSeekBarChangeListener(
-        object : SeekBar.OnSeekBarChangeListener {
-
-            override fun onProgressChanged(
-                seekBar: SeekBar?,
-                progress: Int,
-                fromUser: Boolean
-            ) {
-                if (!fromUser) return
-
-                val duration = if (mpvActive) {
-                   mpvFunctions.getDuration() ?: 0L
-                } else {
-                    player?.duration ?: 0L
-                }
-
-                if (duration > 0L) {
-                    val newPos = (duration * progress) / 1000L
-
-                    if (mpvActive) {
-                        mpvFunctions.seekTo(newPos)
-                        tvUi.updateTimes(
-                            newPos,
-                            duration,
-                            mpvFunctions.getSpeed() ?: 1.0f
-                        )
-                    } else {
-                        player?.let { exo ->
-                            exo.seekTo(newPos)
-                            tvUi.updateTimes(
-                                newPos,
-                                duration,
-                                exo.playbackParameters.speed
-                            )
-                        }
-                    }
-                }
-
+                showOsdMessage("+01:25")
                 resetHideTimer()
+            }
+        }
+
+        tvUi.floatingSkipButton.setOnClickListener {
+            val seg = activeSkipSegment ?: return@setOnClickListener
+            val exo = player ?: return@setOnClickListener
+            dismissedSkipSegment = seg
+            tvUi.floatingSkipButton.visibility = View.GONE
+            val target = if (seg.endMs == C.TIME_END_OF_SOURCE) exo.duration else seg.endMs
+            if (target > 0L) {
+                exo.seekTo(target)
+                showOsdMessage(seg.kind.label)
+            }
+        }
+
+        tvUi.btnSettings.setOnClickListener {
+             toggleSettingsDrawer(true)
+        }
+
+        tvUi.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    val exo = player ?: return
+                    val dur = exo.duration
+                    if (dur > 0L) {
+                        val newPos = (dur * progress) / 1000L
+                        exo.seekTo(newPos)
+                        tvUi.updateTimes(newPos, dur, exo.playbackParameters.speed)
+                    }
+                    resetHideTimer()
+                }
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) {
@@ -427,59 +342,8 @@ private fun setupUiListeners() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
                 tvUi.setScrubbingState(false)
             }
-        }
-    )
-}
-
-private fun startMpvPlayback(
-    positionMs: Long = 0L,
-    autoPlay: Boolean = true
-) {
-    if (currentUrl.isBlank()) return
-
-    try {
-        player?.pause()
-        player?.stop()
-
-        mpvFunctions.start(
-            url = currentUrl,
-            positionMs = positionMs,
-            autoPlay = autoPlay,
-            subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL).orEmpty().trim()
-        )
-
-        mpvActive = true
-        Log.d(TAG, "Reproducción iniciada con MPV")
-    } catch (e: Exception) {
-        Log.e(TAG, "No se pudo iniciar MPV", e)
-        mpvActive = false
-        mpvFunctions.release()
-        playerView?.visibility = View.VISIBLE
-
-        Toast.makeText(
-            this,
-            "No se pudo iniciar MPV",
-            Toast.LENGTH_LONG
-        ).show()
+        })
     }
-}
-
-private fun tryMpvFallback() {
-    if (engineMode != EngineMode.AUTO) return
-    if (mpvAttempted || mpvActive) return
-
-    mpvAttempted = true
-
-    val position = player?.currentPosition ?: 0L
-    val wasPlaying = player?.playWhenReady ?: true
-
-    Log.w(TAG, "Intentando cambiar de ExoPlayer a MPV")
-
-    startMpvPlayback(
-        positionMs = position,
-        autoPlay = wasPlaying
-    )
-}
 
 private fun createPlayer(
     view: PlayerView,
@@ -532,33 +396,7 @@ private fun createPlayer(
         .build()
         .also { exo ->
             exo.setAudioAttributes(audioAttributes, true)
-            exo.addListener(playerListener) 
-            exo.addListener(object : Player.Listener {
-
-                override fun onPlayerError(error: PlaybackException) {
-                    Log.e(
-                        "STREAM_ENGINE",
-                       "Error: ${error.errorCodeName}",
-                       error
-        )
-    }
-
-    override fun onPlaybackStateChanged(state: Int) {
-        val name = when (state) {
-            Player.STATE_IDLE -> "IDLE"
-            Player.STATE_BUFFERING -> "BUFFERING"
-            Player.STATE_READY -> "READY"
-            Player.STATE_ENDED -> "ENDED"
-            else -> "UNKNOWN"
-        }
-
-        Log.d("STREAM_ENGINE", "Estado: $name")
-    }
-
-    override fun onIsLoadingChanged(isLoading: Boolean) {
-        Log.d("STREAM_ENGINE", "Cargando: $isLoading")
-    }
-})
+            exo.addListener(playerListener)
             view.player = exo
         }
 }
@@ -596,7 +434,6 @@ private fun createPlayer(
         mediaIdentity = MediaIdentity.fromUri(uri)
         val fallbackTitle = sourceIntent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty().trim()
         tvUi.updateTitle(mediaIdentity, fallbackTitle)
-        mpvAttempted = false
 
         val showKey = getShowKey()
         val rememberedAudio = memory.getRememberedAudio(showKey)
@@ -625,27 +462,9 @@ private fun createPlayer(
         }
 
         BestAudioTrackSelector.clearDetectedObjectAudio()
-
-        if (engineMode == EngineMode.MPV) {
-            val savedPosition = memory.getProgress(getMediaKey())
-
-            startMpvPlayback(
-                positionMs = savedPosition,
-                autoPlay = true
-            )
-            return
-        }
-
-        // Si venimos de MPV, liberamos su motor antes de volver a ExoPlayer.
-        if (mpvActive || mpvFunctions.isActive) {
-            mpvFunctions.release()
-            mpvActive = false
-        }
-
         exo.setMediaItem(mediaItemBuilder.build())
-        exo.prepare()
-        exo.playWhenReady = true
 
+        prepareWithMkvFrameRate(exo, uri)
         showControlsWithTimeout(autoHide = true)
     }
 
@@ -824,18 +643,9 @@ private fun createPlayer(
     }
 
     private fun saveCurrentProgress() {
-        if (mpvFunctions.isActive) {
-            memory.saveProgress(
-                getMediaKey(),
-                mpvFunctions.getCurrentPosition(),
-                mpvFunctions.getDuration()
-            )
-        } else {
-            val exo = player ?: return
-            memory.saveProgress(getMediaKey(), exo.currentPosition, exo.duration)
-        }
+        val exo = player ?: return
+        memory.saveProgress(getMediaKey(), exo.currentPosition, exo.duration)
     }
-
 
     private fun restoreSavedProgress(exo: ExoPlayer) {
         val saved = memory.getProgress(getMediaKey())
@@ -857,47 +667,6 @@ private fun createPlayer(
         showOsdMessage("Pantalla: $name")
     }
 
-private fun openEngineSubmenu() {
-    val items = listOf(
-        PlayerSettingsDrawer.SettingItem(
-            "engine_auto", "✓", "Automático",
-            hasSubmenu = false
-        ) {
-            engineMode = EngineMode.AUTO
-            openMainSettingsMenu("engine")
-        },
-        PlayerSettingsDrawer.SettingItem(
-            "engine_exo", "▶", "ExoPlayer",
-            hasSubmenu = false
-        ) {
-            engineMode = EngineMode.EXOPLAYER
-            openMainSettingsMenu("engine")
-        },
-        PlayerSettingsDrawer.SettingItem(
-            "engine_mpv", "▶", "MPV",
-            subtitle = "Motor experimental",
-            hasSubmenu = false
-        ) {
-           val position = if (mpvActive) {
-               mpvFunctions.getCurrentPosition()
-           } else {
-               player?.currentPosition ?: 0L
-           }
-
-           engineMode = EngineMode.MPV
-
-           startMpvPlayback(
-               positionMs = position,
-               autoPlay = true
-           )
-
-           openMainSettingsMenu("engine")
-       }
-    )
-
-    settingsDrawer.show("Motor de reproducción", items)
-}    
-
 private fun toggleSettingsDrawer(open: Boolean) {
     TransitionManager.beginDelayedTransition(rootSplitLayout)
     val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
@@ -908,7 +677,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         lp.width = 0
         lp.weight = 0.62f
        // Márgenes más equilibrados para que el recuadro no quede tan aplastado
-        lp.setMargins(dp(30), dp(32), dp(24), dp(32))
+        lp.setMargins(dp(28), dp(36), dp(22), dp(36))
         // Fondo ligeramente más claro en el padre para que resalte el recuadro negro
         rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
         playerContainer.background = GradientDrawable().apply {
@@ -1016,22 +785,6 @@ private fun toggleSettingsDrawer(open: Boolean) {
         )
 
         items.add(
-           PlayerSettingsDrawer.SettingItem(
-               id = "engine",
-               icon = "⚙",
-               title = "Motor de reproducción",
-               subtitle = when (engineMode) {
-               EngineMode.AUTO -> "Automático"
-               EngineMode.EXOPLAYER -> "ExoPlayer"
-               EngineMode.MPV -> "MPV"
-               },
-               hasSubmenu = true
-           )  {
-              openEngineSubmenu()
-           }
-        )
-
-        items.add(
             PlayerSettingsDrawer.SettingItem(
                 id = "external",
                 icon = "↗",
@@ -1044,7 +797,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
             }
         )
 
-        settingsDrawer.show("Configuración", items, delayMs = 480L, focusItemId = focusItemId)
+        settingsDrawer.show("Configuración", items, delayMs = 120L, focusItemId = focusItemId)
     }
 
     private fun openTrackSubmenu(trackType: Int, title: String) {
@@ -1125,34 +878,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         settingsDrawer.show(title, items)
     }
 
-private fun setKeepScreenOn(keepOn: Boolean) {
-    if (keepOn) {
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    } else {
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-}
-
     private fun openStreamInfoSubmenu() {
-        val displayHz: Float = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display?.mode?.refreshRate ?: 60f
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay.refreshRate
-        }
-        val hzText = String.format(java.util.Locale.US, "%.3f Hz", displayHz)
-
-        if (mpvFunctions.isActive) {
-            val items = listOf(
-                PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
-                PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video (MPV)", mpvFunctions.getVideoSummary(), hasSubmenu = false) {},
-                PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
-                PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", mpvFunctions.getAudioSummary(), hasSubmenu = false) {}
-            )
-            settingsDrawer.show("Info del stream", items)
-            return
-        }
-
         val exo = player ?: return
         var videoInfo = "Desconocido"
         var audioInfo = "Desconocido"
@@ -1162,11 +888,7 @@ private fun setKeepScreenOn(keepOn: Boolean) {
                 if (group.isTrackSelected(i)) {
                     val fmt = group.getTrackFormat(i)
                     if (group.type == C.TRACK_TYPE_VIDEO) {
-                        val fps = if (fmt.frameRate > 0f) {
-                            String.format(java.util.Locale.US, "%.3f fps", fmt.frameRate)
-                        } else {
-                            "Auto fps"
-                        }
+                        val fps = if (fmt.frameRate > 0f) String.format("%.3f fps", fmt.frameRate) else "Auto fps"
                         videoInfo = "${fmt.width}x${fmt.height} · $fps"
                     } else if (group.type == C.TRACK_TYPE_AUDIO) {
                         audioInfo = "${BestAudioTrackSelector.languageName(fmt)} · ${BestAudioTrackSelector.describeCodec(fmt)}"
@@ -1175,10 +897,18 @@ private fun setKeepScreenOn(keepOn: Boolean) {
             }
         }
 
+        val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.mode?.refreshRate ?: 60f
+            exo.videoDecoderCounters?.droppedBufferCount ?: 0
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.refreshRate
+        }
+
         val items = listOf(
             PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
             PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", String.format("%.3f Hz", displayHz), hasSubmenu = false) {},
             PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", audioInfo, hasSubmenu = false) {}
         )
         settingsDrawer.show("Info del stream", items)
@@ -1239,16 +969,14 @@ private fun setKeepScreenOn(keepOn: Boolean) {
     private fun showControlsWithTimeout(autoHide: Boolean) {
         tvUi.showControls(focusSeekBar = true)
         mainHandler.removeCallbacks(hideControlsRunnable)
-        val playing = if (mpvFunctions.isActive) mpvFunctions.isPlaying() else (player?.isPlaying == true)
-        if (autoHide && playing) {
+        if (autoHide && player?.isPlaying == true) {
             mainHandler.postDelayed(hideControlsRunnable, CONTROLS_TIMEOUT_MS)
         }
     }
 
     private fun resetHideTimer() {
         mainHandler.removeCallbacks(hideControlsRunnable)
-        val playing = if (mpvFunctions.isActive) mpvFunctions.isPlaying() else (player?.isPlaying == true)
-        if (playing) {
+        if (player?.isPlaying == true) {
             mainHandler.postDelayed(hideControlsRunnable, CONTROLS_TIMEOUT_MS)
         }
     }
@@ -1260,20 +988,6 @@ private fun setKeepScreenOn(keepOn: Boolean) {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (settingsDrawer.isOpen) {
-            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                toggleSettingsDrawer(false)
-                return true
-            }
-            return super.onKeyDown(keyCode, event)
-        }
-
-        // Si MPV está activo, delega todo el control remoto (OK, flechas, atrás) a mpvFunctions:
-        if (mpvFunctions.isActive) {
-            if (mpvFunctions.handleKeyDown(keyCode)) return true
-            return super.onKeyDown(keyCode, event)
-        }
-        
         val exo = player ?: return super.onKeyDown(keyCode, event)
                 if (settingsDrawer.isOpen) {
                 if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -1352,7 +1066,7 @@ private fun setKeepScreenOn(keepOn: Boolean) {
         mainHandler.removeCallbacks(uiTicker)
         mainHandler.removeCallbacks(progressSaverTicker)
         saveCurrentProgress()
-        if (mpvFunctions.isActive) mpvFunctions.pause() else player?.pause()
+        player?.pause()
     }
 
     override fun onDestroy() {
@@ -1369,10 +1083,6 @@ private fun setKeepScreenOn(keepOn: Boolean) {
         player = null
         playerView?.player = null
         backgroundExecutor.shutdownNow()
-        if (::mpvFunctions.isInitialized) {
-            mpvFunctions.release()
-        }
-        mpvActive = false
         super.onDestroy()
     }
 }
