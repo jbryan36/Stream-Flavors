@@ -50,8 +50,9 @@ class MpvPlayerView @JvmOverloads constructor(
     }
 
     override fun observeProperties() {
-        // No necesitamos observar propiedades todavía.
-       // Se añadirán cuando conectemos los controles de reproducción.
+        mpv.observeProperty("time-pos", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_DOUBLE)
+        mpv.observeProperty("duration", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_DOUBLE)
+        mpv.observeProperty("pause", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
     }
 
     /**
@@ -126,27 +127,17 @@ class MpvPlayerView @JvmOverloads constructor(
         )
     }
 
+    fun getPositionMs(): Long {
+        if (!initialized) return 0L
+        val seconds = runCatching { mpv.prop["time-pos"] as? Double }.getOrNull() ?: 0.0
+        return (seconds * 1000.0).toLong().coerceAtLeast(0L)
+    }
 
-fun getPositionMs(): Long {
-    if (!initialized) return 0L
-
-    val seconds = runCatching {
-        mpv.prop["time-pos"] as? Double
-    }.getOrNull() ?: return 0L
-
-    return (seconds * 1000.0).toLong().coerceAtLeast(0L)
-}
-
-fun getDurationMs(): Long {
-    if (!initialized) return 0L
-
-    val seconds = runCatching {
-        mpv.prop["duration"] as? Double
-    }.getOrNull() ?: return 0L
-
-    return (seconds * 1000.0).toLong().coerceAtLeast(0L)
-}
-
+    fun getDurationMs(): Long {
+        if (!initialized) return 0L
+        val seconds = runCatching { mpv.prop["duration"] as? Double }.getOrNull() ?: 0.0
+        return (seconds * 1000.0).toLong().coerceAtLeast(0L)
+    }
 
     fun setOption(name: String, value: String) {
         mpv.setOptionString(name, value)
