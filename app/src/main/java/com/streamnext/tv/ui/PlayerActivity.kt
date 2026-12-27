@@ -447,15 +447,18 @@ private fun startMpvPlayback(
         player?.pause()
         player?.stop()
 
-        val engine = mpvEngine ?: MpvFuntions(
+        val engine = mpvEngine?: MpvFuntions(
             this,
             playerContainer,
-            memory
+            memory,
+            onShowOsd = { message ->
+                showOsdMessage(message)
+            },
         ).also {
             mpvEngine = it
         }
 
-        mpvEngine?.play(currentUrl)
+        engine.play(currentUrl)
 
         if (positionMs > 0L) {
             engine.seekTo(positionMs)
