@@ -94,7 +94,6 @@ class PlayerActivity : ComponentActivity() {
     private var playerView: PlayerView? = null
     private var mpvAttempted = false
     private var mpvActive = false
-    private var mpvEngine: MpvFuntions? = null
     private enum class EngineMode {
        AUTO,
        EXOPLAYER,
@@ -107,6 +106,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var rootSplitLayout: LinearLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
+    private lateinit var mpvFunctions: MpvFunctions
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -314,6 +314,18 @@ playerContainer.addView(
 tvUi = PlayerTvUi(this)
 tvUi.attachToRoot(playerContainer)
 
+mpvFunctions = MpvFunctions(
+    context = this,
+    container = playerContainer,
+    exoPlayerView = playerView,
+    tvUi = tvUi,
+    memory = memory,
+    onShowOsd = { showOsdMessage(it) },
+    onShowControls = { showControlsWithTimeout(it) },
+    onResetHideTimer = { resetHideTimer() },
+    onUpdateSkipSegment = { pos, dur -> updateSkipSegmentState(pos, dur) }
+)
+
 settingsDrawer = PlayerSettingsDrawer(this) {
     toggleSettingsDrawer(false)
 }
@@ -447,40 +459,20 @@ private fun startMpvPlayback(
         player?.pause()
         player?.stop()
 
-        val engine = mpvEngine?: MpvFuntions(
-            this,
-            playerContainer,
-            memory,
-            onShowOsd = { message ->
-                showOsdMessage(message)
-            },
-        ).also {
-            mpvEngine = it
-        }
-
-        engine.play(currentUrl)
-
-        if (positionMs > 0L) {
-            engine.seekTo(positionMs)
-        }
-
-        if (!autoPlay) {
-            engine.pause()
-        }
+        mpvFunctions.start(
+            url = currentUrl,
+            positionMs = positionMs,
+            autoPlay = autoPlay,
+            subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL).orEmpty().trim()
+        )
 
         mpvActive = true
-        playerView?.keepScreenOn = autoPlay
-
-        showControlsWithTimeout(autoHide = autoPlay)
-
         Log.d(TAG, "Reproducción iniciada con MPV")
-
     } catch (e: Exception) {
         Log.e(TAG, "No se pudo iniciar MPV", e)
-
         mpvActive = false
-        mpvEngine?.release()
-        mpvEngine = null
+        mpvFunctions.release()
+        playerView?.visibility = View.VISIBLE
 
         Toast.makeText(
             this,
@@ -663,9 +655,8 @@ private fun createPlayer(
         }
 
         // Si venimos de MPV, liberamos su motor antes de volver a ExoPlayer.
-        if (mpvActive || mpvEngine != null) {
-            mpvEngine?.release()
-            mpvEngine = null
+        if (mpvActive || mpvFunctions.isActive) {
+            mpvFunctions.release()
             mpvActive = false
         }
 
@@ -851,9 +842,18 @@ private fun createPlayer(
     }
 
     private fun saveCurrentProgress() {
-        val exo = player ?: return
-        memory.saveProgress(getMediaKey(), exo.currentPosition, exo.duration)
+        if (mpvFunctions.isActive) {
+            memory.saveProgress(
+                getMediaKey(),
+                mpvFunctions.getCurrentPosition(),
+                mpvFunctions.getDuration()
+            )
+        } else {
+            val exo = player ?: return
+            memory.saveProgress(getMediaKey(), exo.currentPosition, exo.duration)
+        }
     }
+
 
     private fun restoreSavedProgress(exo: ExoPlayer) {
         val saved = memory.getProgress(getMediaKey())
@@ -1330,7 +1330,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         mainHandler.removeCallbacks(uiTicker)
         mainHandler.removeCallbacks(progressSaverTicker)
         saveCurrentProgress()
-        player?.pause()
+        if (mpvFunctions.isActive) mpvFunctions.pause() else player?.pause()
     }
 
     override fun onDestroy() {
@@ -1347,9 +1347,10 @@ private fun toggleSettingsDrawer(open: Boolean) {
         player = null
         playerView?.player = null
         backgroundExecutor.shutdownNow()
-        mpvEngine?.release()
-        mpvEngine = null
+        if (::mpvFunctions.isInitialized) {
+            mpvFunctions.release()
+        }
         mpvActive = false
         super.onDestroy()
     }
-}
+
