@@ -178,11 +178,11 @@ class PlayerActivity : ComponentActivity() {
 
 private val uiTicker = object : Runnable {
     override fun run() {
-        if (mpvActive) {
-            val engine = mpvEngine
-            if (engine != null) {
-                val pos = engine.getCurrentPosition()
-                val dur = engine.getDuration()
+           if (mpvFunctions.isActive) {
+               mpvFunctions.tickUi()
+               mainHandler.postDelayed(this, 500L)
+               return
+           }
 
                 tvUi.updateTimes(
                     pos,
@@ -209,8 +209,6 @@ private val uiTicker = object : Runnable {
         }
 
         mainHandler.postDelayed(this, 500L)
-    }
-}
 
     private val progressSaverTicker = object : Runnable {
         override fun run() {
@@ -350,7 +348,7 @@ setContentView(rootSplitLayout)
 private fun setupUiListeners() {
     tvUi.btnSkip85.setOnClickListener {
         if (mpvActive) {
-            mpvEngine?.seekBy(85_000L)
+            mpvFunctions.seekBy(85_000L)
         } else {
             player?.let { exo ->
                 val target = (exo.currentPosition + 85_000L).coerceAtMost(
@@ -371,7 +369,7 @@ private fun setupUiListeners() {
         tvUi.floatingSkipButton.visibility = View.GONE
 
         val duration = if (mpvActive) {
-            mpvEngine?.getDuration() ?: 0L
+            mpvFunctions.getDuration() ?: 0L
         } else {
             player?.duration ?: 0L
         }
@@ -384,7 +382,7 @@ private fun setupUiListeners() {
 
         if (target > 0L) {
             if (mpvActive) {
-                mpvEngine?.seekTo(target)
+                mpvFunctions.seekTo(target)
             } else {
                 player?.seekTo(target)
             }
@@ -417,11 +415,11 @@ private fun setupUiListeners() {
                     val newPos = (duration * progress) / 1000L
 
                     if (mpvActive) {
-                        mpvEngine?.seekTo(newPos)
+                        mpvFunctions.seekTo(newPos)
                         tvUi.updateTimes(
                             newPos,
                             duration,
-                            mpvEngine?.getSpeed() ?: 1.0f
+                            mpvFunctions.getSpeed() ?: 1.0f
                         )
                     } else {
                         player?.let { exo ->
@@ -897,7 +895,7 @@ private fun openEngineSubmenu() {
             hasSubmenu = false
         ) {
            val position = if (mpvActive) {
-               mpvEngine?.getCurrentPosition() ?: 0L
+               mpvFunctions.getCurrentPosition()
            } else {
                player?.currentPosition ?: 0L
            }
@@ -1353,4 +1351,4 @@ private fun toggleSettingsDrawer(open: Boolean) {
         mpvActive = false
         super.onDestroy()
     }
-
+}
