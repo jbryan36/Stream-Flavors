@@ -939,7 +939,6 @@ private fun toggleSettingsDrawer(open: Boolean) {
 
         val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display?.mode?.refreshRate ?: 60f
-            exo.videoDecoderCounters?.droppedBufferCount ?: 0
         } else {
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.refreshRate
