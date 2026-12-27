@@ -185,13 +185,7 @@ class PlayerActivity : ComponentActivity() {
                 if (exo != null) {
                     val pos = exo.currentPosition
                     val dur = exo.duration
-
-                    tvUi.updateTimes(
-                        pos,
-                        dur,
-                        exo.playbackParameters.speed
-                    )
-
+                    tvUi.updateTimes(pos, dur, exo.playbackParameters.speed)
                     updateSkipSegmentState(pos, dur)
                 }
             }
