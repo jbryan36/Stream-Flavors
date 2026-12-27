@@ -5,7 +5,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 
-class MpvPlayerEngine(
+class MpvFuntions(
     private val context: Context,
     private val container: FrameLayout,
     private val memory: TrackMemory,
