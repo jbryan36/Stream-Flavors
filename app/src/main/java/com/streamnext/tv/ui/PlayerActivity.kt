@@ -98,8 +98,8 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private enum class EngineMode { AUTO, EXOPLAYER, MPV }
-    private var engineMode: EngineMode.AUTO
-    private var mpvAttempted: false    
+    private var engineMode = EngineMode.AUTO
+    private var mpvAttempted = false    
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -707,13 +707,20 @@ private fun toggleSettingsDrawer(open: Boolean) {
     private fun tryMpvFallback() {
         if (engineMode != EngineMode.AUTO || mpvAttempted) return
         mpvAttempted = true
-        launchMpvActivity(player?.currentPosition ?: 0L)
+        launchMpvActivity()
     }
 
     private fun launchMpvActivity() {
         saveCurrentProgress()
+        PlaybackSession.updateFrom(
+            url = currentUrl,
+            title = intent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty(),
+            subUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL).orEmpty(),
+            names = sourceNames,
+            urls = sourceUrls,
+            positionMs = player?.currentPosition ?: 0L
+        )
         PlaybackSession.setPreferredEngine(this, "MPV")
-        PlaybackSession.resumePositionMs = player?.currentPosition ?: 0L
         startActivity(Intent(this, MpvActivity::class.java))
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
@@ -814,7 +821,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
                 title = "MPV",
                 subtitle = "Motor experimental",
                 hasSubmenu = false
-            ) { launchMpvActivity(player?.currentPosition ?: 0L) }
+            ) { launchMpvActivity() }
         )    
 
         items.add(
