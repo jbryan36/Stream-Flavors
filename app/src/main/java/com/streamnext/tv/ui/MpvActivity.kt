@@ -76,6 +76,7 @@ class MpvActivity : ComponentActivity() {
                             ?: intent.getLongExtra(EXTRA_START_POSITION_MS, -1L).takeIf { it > 0L }
                             ?: memory.getProgress(getMediaKey())
                         PlaybackSession.resumePositionMs = 0L
+                         if (startPos > 0L) {
                             eng.seekTo(startPos)
                             Toast.makeText(
                                 this@MpvActivity,
