@@ -356,17 +356,15 @@ openMainSettingsMenu("engine")
 )
 settingsDrawer.show("Motor de reproducción", items)
 }
-private fun switchBackToExoPlayer() {
-saveCurrentProgress()
-val pos = engine?.getCurrentPosition() ?: 0L
-val backIntent = Intent(this, PlayerActivity::class.java).apply {
-putExtras(intent)
-putExtra(PlayerActivity.EXTRA_STREAM_URL, currentUrl)
-putExtra(EXTRA_START_POSITION_MS, pos)
-}
-startActivity(backIntent)
-finish()
-}
+    private fun switchBackToExoPlayer() {
+        saveCurrentProgress()
+        PlaybackSession.setPreferredEngine(this, "EXOPLAYER")
+        PlaybackSession.resumePositionMs = engine?.getCurrentPosition() ?: 0L
+        startActivity(Intent(this, PlayerActivity::class.java))
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+        finish()
+    }
 private fun openStreamInfoSubmenu() {
 val eng = engine ?: return
 val displayHz: Float = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
