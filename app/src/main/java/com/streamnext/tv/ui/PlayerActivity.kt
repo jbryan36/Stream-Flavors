@@ -450,12 +450,12 @@ private fun startMpvPlayback(
         val engine = mpvEngine ?: MpvFuntions(
             this,
             playerContainer,
-            playerView
+            memory
         ).also {
             mpvEngine = it
         }
 
-        engine.play(currentUrl)
+        mpvEngine?.play(currentUrl)
 
         if (positionMs > 0L) {
             engine.seekTo(positionMs)
