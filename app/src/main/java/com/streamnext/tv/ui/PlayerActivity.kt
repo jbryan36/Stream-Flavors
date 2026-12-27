@@ -921,7 +921,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         if (settingsDrawer.isOpen) settingsDrawer.hide()
         lp.width = 0
         lp.weight = 1f
-        lp.setMargins(0, 22, 0, 22)
+        lp.setMargins(0, 0, 0, 0)
         playerContainer.clipToOutline = false
         showControlsWithTimeout(autoHide = true)
     }
@@ -1044,7 +1044,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
             }
         )
 
-        settingsDrawer.show("Configuración", items, delayMs = 240L, focusItemId = focusItemId)
+        settingsDrawer.show("Configuración", items, delayMs = 480L, focusItemId = focusItemId)
     }
 
     private fun openTrackSubmenu(trackType: Int, title: String) {
