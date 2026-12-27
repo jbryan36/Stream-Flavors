@@ -304,7 +304,8 @@ mpvFunctions = MpvFunctions(
     onShowOsd = { showOsdMessage(it) },
     onShowControls = { showControlsWithTimeout(it) },
     onResetHideTimer = { resetHideTimer() },
-    onUpdateSkipSegment = { pos, dur -> updateSkipSegmentState(pos, dur) }
+    onUpdateSkipSegment = { pos, dur -> updateSkipSegmentState(pos, dur)
+    onKeepScreenOn = { setKeepScreenOn(it) }
 )
 
 settingsDrawer = PlayerSettingsDrawer(this) {
