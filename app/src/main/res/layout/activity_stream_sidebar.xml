@@ -53,6 +53,13 @@
             android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
+            <View
+                android:id="@+id/play_ambient_glow"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:alpha="0"
+                android:background="@drawable/bg_play_ambient_glow" />
+
             <Button
                 android:id="@+id/btn_season_selector"
                 android:layout_width="0dp"
@@ -67,7 +74,7 @@
                 android:nextFocusDown="@id/rv_sources"
                 android:paddingHorizontal="10dp"
                 android:text="Temp 1 • ▾"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/play_button_text"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -84,7 +91,7 @@
                 android:nextFocusDown="@id/rv_sources"
                 android:paddingHorizontal="10dp"
                 android:text="EP 01 • ▾"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/play_button_text"
                 android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
