@@ -1124,6 +1124,14 @@ private fun toggleSettingsDrawer(open: Boolean) {
         settingsDrawer.show(title, items)
     }
 
+private fun setKeepScreenOn(keepOn: Boolean) {
+    if (keepOn) {
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    } else {
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+}
+
     private fun openStreamInfoSubmenu() {
         val displayHz: Float = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display?.mode?.refreshRate ?: 60f
