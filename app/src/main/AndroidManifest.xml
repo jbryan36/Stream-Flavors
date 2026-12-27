@@ -70,6 +70,7 @@
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|uiMode"
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        </activity>
         
         <!-- Reproductor MPV -->
         <activity
@@ -78,6 +79,7 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
+        </activity>
         
     </application>
 
