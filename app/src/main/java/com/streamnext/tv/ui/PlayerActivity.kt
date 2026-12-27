@@ -406,7 +406,7 @@ private fun setupUiListeners() {
                 if (!fromUser) return
 
                 val duration = if (mpvActive) {
-                    mpvEngine?.getDuration() ?: 0L
+                   mpvFunctions.getDuration() ?: 0L
                 } else {
                     player?.duration ?: 0L
                 }
