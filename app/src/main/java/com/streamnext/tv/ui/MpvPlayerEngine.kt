@@ -90,7 +90,7 @@ class MpvPlayerEngine(
 
     fun getSpeed(): Float {
         if (!initialized || released) return 1.0f
-        return mpvView.getProp<Number>("speed")?.toFloat() ?: 1.0f
+        return mpvView.getProp<Double>("speed")?.toFloat() ?: 1.0f
     }
 
     fun cycleResizeMode(): String {
@@ -117,11 +117,11 @@ class MpvPlayerEngine(
 
     fun getTracks(): List<MpvTrack> {
         if (!initialized || released) return emptyList()
-        val count = mpvView.getProp<Number>("track-list/count")?.toInt() ?: 0
+        val count = mpvView.getProp<Int>("track-list/count")?.toInt() ?: 0
         val list = mutableListOf<MpvTrack>()
         for (i in 0 until count) {
             val type = mpvView.getProp<String>("track-list/$i/type").orEmpty()
-            val id = mpvView.getProp<Number>("track-list/$i/id")?.toInt() ?: continue
+            val id = mpvView.getProp<Int>("track-list/$i/id")?.toInt() ?: continue
             val title = mpvView.getProp<String>("track-list/$i/title").orEmpty()
             val lang = mpvView.getProp<String>("track-list/$i/lang").orEmpty()
             val codec = mpvView.getProp<String>("track-list/$i/codec").orEmpty().uppercase()
@@ -148,9 +148,9 @@ class MpvPlayerEngine(
 
     fun getVideoSummary(): String {
         if (!initialized || released) return "Auto"
-        val w = mpvView.getProp<Number>("video-params/w")?.toInt() ?: 0
-        val h = mpvView.getProp<Number>("video-params/h")?.toInt() ?: 0
-        val fps = mpvView.getProp<Number>("container-fps")?.toDouble() ?: 0.0
+        val w = mpvView.getProp<Int>("video-params/w")?.toInt() ?: 0
+        val h = mpvView.getProp<Int>("video-params/h")?.toInt() ?: 0
+        val fps = mpvView.getProp<Double>("container-fps")?.toDouble() ?: 0.0
         val hwdec = mpvView.getProp<String>("hwdec-current").orEmpty()
         if (h <= 0) return "Auto"
         val fpsStr = if (fps > 0.0) " · ${String.format("%.2f", fps)} fps" else ""
