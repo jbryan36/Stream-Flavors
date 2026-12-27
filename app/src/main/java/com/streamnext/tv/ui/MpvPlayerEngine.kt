@@ -97,17 +97,20 @@ class MpvPlayerEngine(
         if (!initialized || released) return panNames[resizeIndex]
         resizeIndex = (resizeIndex + 1) % panNames.size
         when (resizeIndex) {
-            0 -> {
-                mpvView.setProp("panscan", 0.0)
-                mpvView.setProp("video-aspect-override", "-1")
+            0 -> { // Ajustar: sin recorte, conserva la proporción
+                mpvView.command("set", "panscan", "0")
+                mpvView.command("set", "keepaspect", "yes")
+                mpvView.command("set", "video-aspect-override", "-1")
             }
-            1 -> {
-                mpvView.setProp("panscan", 0.0)
-                mpvView.setProp("video-aspect-override", screenAspect)
+            1 -> { // Estirar: llena la pantalla sin conservar la proporción
+                mpvView.command("set", "panscan", "0")
+                mpvView.command("set", "keepaspect", "no")
+                mpvView.command("set", "video-aspect-override", "-1")
             }
-            2 -> {
-                mpvView.setProp("video-aspect-override", "-1")
-                mpvView.setProp("panscan", 1.0)
+            2 -> { // Zoom: llena recortando
+                mpvView.command("set", "keepaspect", "yes")
+                mpvView.command("set", "video-aspect-override", "-1")
+                mpvView.command("set", "panscan", "1")
             }
         }
         return panNames[resizeIndex]
