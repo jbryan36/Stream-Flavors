@@ -72,9 +72,10 @@ class MpvActivity : ComponentActivity() {
                 if (dur > 0L) {
                     if (!initialPositionApplied) {
                         initialPositionApplied = true
-                        val startPos = intent.getLongExtra(EXTRA_START_POSITION_MS, -1L)
-                            .takeIf { it > 0L } ?: memory.getProgress(getMediaKey())
-                        if (startPos > 0L) {
+                        val startPos = PlaybackSession.resumePositionMs.takeIf { it > 0L }
+                            ?: intent.getLongExtra(EXTRA_START_POSITION_MS, -1L).takeIf { it > 0L }
+                            ?: memory.getProgress(getMediaKey())
+                        PlaybackSession.resumePositionMs = 0L
                             eng.seekTo(startPos)
                             Toast.makeText(
                                 this@MpvActivity,
@@ -102,7 +103,11 @@ class MpvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val streamUrl = intent.getStringExtra(PlayerActivity.EXTRA_STREAM_URL).orEmpty().trim()
+        val streamUrl = intent.getStringExtra(PlayerActivity.EXTRA_STREAM_URL)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: PlaybackSession.currentUrl.trim()
+
         if (streamUrl.isBlank()) {
             finish()
             return
@@ -142,13 +147,18 @@ class MpvActivity : ComponentActivity() {
         startPlayback(intent)
     }
 
-    private fun startPlayback(sourceIntent: Intent) {
-        val url = sourceIntent.getStringExtra(PlayerActivity.EXTRA_STREAM_URL).orEmpty().trim()
+        private fun startPlayback(sourceIntent: Intent) {
+        val url = sourceIntent.getStringExtra(PlayerActivity.EXTRA_STREAM_URL)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: PlaybackSession.currentUrl.trim()
         if (url.isBlank()) return
 
         currentUrl = url
-        sourceNames = sourceIntent.getStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_NAMES) ?: emptyList()
-        sourceUrls = sourceIntent.getStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_URLS) ?: emptyList()
+        sourceNames = sourceIntent.getStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_NAMES)
+            ?: PlaybackSession.sourceNames
+        sourceUrls = sourceIntent.getStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_URLS)
+            ?: PlaybackSession.sourceUrls
         initialPositionApplied = false
         skipSegments.clear()
         activeSkipSegment = null
@@ -157,7 +167,10 @@ class MpvActivity : ComponentActivity() {
 
         val uri = Uri.parse(url)
         mediaIdentity = MediaIdentity.fromUri(uri)
-        val fallbackTitle = sourceIntent.getStringExtra(PlayerActivity.EXTRA_STREAM_TITLE).orEmpty().trim()
+        val fallbackTitle = sourceIntent.getStringExtra(PlayerActivity.EXTRA_STREAM_TITLE)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: PlaybackSession.streamTitle.trim()
         tvUi.updateTitle(mediaIdentity, fallbackTitle)
 
         engine?.release()
@@ -165,14 +178,17 @@ class MpvActivity : ComponentActivity() {
         engine = mpv
         mpv.play(url)
 
-        val subUrl = sourceIntent.getStringExtra(PlayerActivity.EXTRA_SUBTITLE_URL).orEmpty().trim()
+        val subUrl = sourceIntent.getStringExtra(PlayerActivity.EXTRA_SUBTITLE_URL)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: PlaybackSession.subtitleUrl.trim()
         if (subUrl.isNotBlank()) {
             mpv.addExternalSubtitle(subUrl)
         }
 
         showControlsWithTimeout(autoHide = true)
     }
-
+        
     private fun setupUiListeners() {
         tvUi.btnSkip85.setOnClickListener {
             engine?.seekBy(85_000L)
