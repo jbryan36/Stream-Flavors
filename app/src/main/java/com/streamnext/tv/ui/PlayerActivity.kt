@@ -97,6 +97,9 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var rootSplitLayout: LinearLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
+    private enum class EngineMode { AUTO, EXOPLAYER, MPV }
+    private var engineMode: EngineMode.AUTO
+    private var mpvAttempted: false    
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -189,6 +192,10 @@ class PlayerActivity : ComponentActivity() {
     private val playerListener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "Error (${error.errorCodeName}): ${error.message}", error)
+            if (engineMode == EngineMode.AUTO && !mpvAttempted) {
+                tryMpvFallback()
+                return
+            }
             Toast.makeText(this@PlayerActivity, "Error: ${error.errorCodeName}", Toast.LENGTH_SHORT).show()
         }
 
@@ -697,6 +704,22 @@ private fun toggleSettingsDrawer(open: Boolean) {
     playerContainer.layoutParams = lp
 }
 
+    private fun tryMpvFallback() {
+        if (engineMode != EngineMode.AUTO || mpvAttempted) return
+        mpvAttempted = true
+        launchMpvActivity(player?.currentPosition ?: 0L)
+    }
+
+    private fun launchMpvActivity() {
+        saveCurrentProgress()
+        PlaybackSession.setPreferredEngine(this, "MPV")
+        PlaybackSession.resumePositionMs = player?.currentPosition ?: 0L
+        startActivity(Intent(this, MpvActivity::class.java))
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+        finish()
+    }
+
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val exo = player ?: return
         val tracks = exo.currentTracks
@@ -783,6 +806,16 @@ private fun toggleSettingsDrawer(open: Boolean) {
                 hasSubmenu = true
             ) { openStreamInfoSubmenu() }
         )
+
+        items.add(
+            PlayerSettingsDrawer.SettingItem(
+                id = "engine_mpv",
+                icon = "▶", 
+                title = "MPV",
+                subtitle = "Motor experimental",
+                hasSubmenu = false
+            ) { launchMpvActivity(player?.currentPosition ?: 0L) }
+        )    
 
         items.add(
             PlayerSettingsDrawer.SettingItem(
