@@ -946,8 +946,8 @@ private fun toggleSettingsDrawer(open: Boolean) {
         val items = listOf(
             PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
             PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
-            //PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", "${exo.videoDecoderCounters?.droppedBufferCount ?: 0}", hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", String.format("%.3f Hz", displayHz), hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", "${exo.videoDecoderCounters?.droppedBufferCount ?: 0}", hasSubmenu = false) {},
             PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", audioInfo, hasSubmenu = false) {}
         )
         settingsDrawer.show("Info del stream", items)
