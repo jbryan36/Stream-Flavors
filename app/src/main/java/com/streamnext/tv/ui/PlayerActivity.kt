@@ -67,11 +67,6 @@ import com.streamnext.tv.ui.PlayerNetwork
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.widget.LinearLayout
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
 import android.view.animation.DecelerateInterpolator
 
 @OptIn(UnstableApi::class)
