@@ -399,9 +399,27 @@ private fun createPlayer(
         .also { exo ->
             exo.setAudioAttributes(audioAttributes, true)
             exo.addListener(playerListener)
-            view.player = exo
-        }
-}
+            exo.addAnalyticsListener(object : AnalyticsListener {
+                override fun onDroppedVideoFrames(
+                    eventTime: AnalyticsListener.EventTime,
+                    droppedFrames: Int,
+                    elapsedMs: Long
+                ) {
+                    Log.w("VideoStutter", "descartados=$droppedFrames en ${elapsedMs}ms t=${eventTime.realtimeMs}")
+                }
+
+                override fun onVideoFrameProcessingOffset(
+                    eventTime: AnalyticsListener.EventTime,
+                    totalProcessingOffsetUs: Long,
+                    frameCount: Int
+                ) {
+                    val avgMs = totalProcessingOffsetUs / frameCount / 1000
+                    if (avgMs > 20) Log.w("VideoStutter", "decodificación tarde ${avgMs}ms de media")
+                }
+            })
+                view.player = exo
+            }
+    }    
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
