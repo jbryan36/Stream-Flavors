@@ -4,20 +4,14 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
-import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.BaseAdapter
 import android.widget.Button
-import android.widget.PopupWindow
-import android.widget.ScrollView
 import android.widget.ListPopupWindow
 import android.widget.TextView
 import android.widget.Toast
@@ -168,89 +162,6 @@ class OverlayActivity : FragmentActivity() {
         //isLaunchingPlayer = false
     //}
 
-    private fun dp(value: Int): Int =
-        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
-
-    private fun rowBackground(checked: Boolean, focused: Boolean): GradientDrawable =
-        GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
-            setColor(
-                when {
-                    focused -> Color.WHITE
-                    checked -> Color.parseColor("#3A3F4B")
-                    else -> Color.TRANSPARENT
-                }
-            )
-        }
-
-    private fun makePickerPopup(
-        anchor: View,
-        labels: List<String>,
-        checkedIndex: Int,
-        onPick: (Int) -> Unit
-    ): PopupWindow {
-        lateinit var popup: PopupWindow
-
-        val list = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor("#1E2026"))
-            }
-            clipToOutline = true
-        }
-
-        val rows = mutableListOf<TextView>()
-        labels.forEachIndexed { index, text ->
-            val row = TextView(this).apply {
-                this.text = text
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-                setTextColor(if (index == checkedIndex) Color.WHITE else Color.parseColor("#E5E7EB"))
-                setPadding(dp(20), dp(14), dp(20), dp(14))
-                isFocusable = true
-                isClickable = true
-                background = rowBackground(index == checkedIndex, false)
-                setOnFocusChangeListener { v, hasFocus ->
-                    (v as TextView).setTextColor(if (hasFocus) Color.BLACK else Color.WHITE)
-                    v.background = rowBackground(index == checkedIndex, hasFocus)
-                }
-                setOnClickListener {
-                    popup.dismiss()
-                    onPick(index)
-                }
-            }
-            rows.add(row)
-            list.addView(
-                row,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(4) }
-            )
-        }
-
-        val scroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            addView(list)
-        }
-
-        popup = PopupWindow(
-            scroll,
-            anchor.width.coerceAtLeast(dp(320)),
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            true
-        ).apply {
-            isOutsideTouchable = true
-            isFocusable = true
-            elevation = dp(8).toFloat()
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        }
-
-        list.post { rows.getOrNull(checkedIndex)?.requestFocus() }
-        return popup
-    }
-    
     private fun routeIncomingIntent(incoming: Intent?, isNewIntent: Boolean = false) {
         val dataUri = incoming?.data
         if (dataUri == null || !dataUri.scheme.equals("stremio", ignoreCase = true)) {
@@ -554,27 +465,38 @@ class OverlayActivity : FragmentActivity() {
         val labels = seasons.map { "Temporada $it" }
         val checked = seasons.indexOf(currentSeason).coerceAtLeast(0)
 
-       val popup = makePickerPopup(seasonSelector, labels, checked) { position ->
-            currentSeason = seasons[position]
-            seasonSelector.text = "Temporada $currentSeason • ▾"
-            val seasonEps = seriesEpisodes.filter { it.season == currentSeason }.sortedBy { it.episode }
-            if (seasonEps.none { it.episode == currentEpisode }) {
-                currentEpisode = seasonEps.firstOrNull()?.episode ?: 1
-            }
-            episodeSelector.text = "EP ${currentEpisode.toString().padStart(2, '0')} • ▾"
+        val popup = ListPopupWindow(this).apply {
+            anchorView = seasonSelector
+            setAdapter(ArrayAdapter(this@OverlayActivity, android.R.layout.simple_list_item_1, labels))
+            width = seasonSelector.width.coerceAtLeast(260)
+            isModal = true
+            setOnItemClickListener { _, _, position, _ ->
+                currentSeason = seasons[position]
+                seasonSelector.text = "Temporada $currentSeason • ▾"
+                val seasonEps = seriesEpisodes.filter { it.season == currentSeason }.sortedBy { it.episode }
+                if (seasonEps.none { it.episode == currentEpisode }) {
+                    currentEpisode = seasonEps.firstOrNull()?.episode ?: 1
+                }
+                episodeSelector.text = "EP ${currentEpisode.toString().padStart(2, '0')} • ▾"
+                dismiss()
 
-            val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
-            activeStreamId = null
-            lastIncomingUri = null
-            initialFocusApplied = false
-            fetchStreamsFromAddon(
-                mediaType = "series",
-                streamId = nextStreamId,
-                imdbId = seriesKey,
-                target = EpisodeTarget(currentSeason, currentEpisode)
-            )
+                val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
+                activeStreamId = null
+                lastIncomingUri = null
+                initialFocusApplied = false
+                fetchStreamsFromAddon(
+                    mediaType = "series",
+                    streamId = nextStreamId,
+                    imdbId = seriesKey,
+                    target = EpisodeTarget(currentSeason, currentEpisode)
+                )
+            }
         }
-        popup.showAsDropDown(seasonSelector, 0, dp(8))
+        popup.show()
+        popup.listView?.post {
+            popup.listView?.setSelection(checked)
+            popup.listView?.requestFocus()
+        }
     }
 
     private fun openEpisodePicker() {
@@ -589,22 +511,33 @@ class OverlayActivity : FragmentActivity() {
         val labels = eps.map { "EP ${it.episode.toString().padStart(2, '0')} · ${it.title}" }
         val checked = eps.indexOfFirst { it.episode == currentEpisode }.coerceAtLeast(0)
 
-        val popup = makePickerPopup(episodeSelector, labels, checked) { position ->
-            currentEpisode = eps[position].episode
-            episodeSelector.text = "EP ${currentEpisode.toString().padStart(2, '0')} • ▾"
+        val popup = ListPopupWindow(this).apply {
+            anchorView = episodeSelector
+            setAdapter(ArrayAdapter(this@OverlayActivity, android.R.layout.simple_list_item_1, labels))
+            width = episodeSelector.width.coerceAtLeast(320)
+            isModal = true
+            setOnItemClickListener { _, _, position, _ ->
+                currentEpisode = eps[position].episode
+                episodeSelector.text = "EP ${currentEpisode.toString().padStart(2, '0')} • ▾"
+                dismiss()
 
-            val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
-            activeStreamId = null
-            lastIncomingUri = null
-            initialFocusApplied = false
-            fetchStreamsFromAddon(
-                mediaType = "series",
-                streamId = nextStreamId,
-                imdbId = seriesKey,
-                target = EpisodeTarget(currentSeason, currentEpisode)
-            )
+                val nextStreamId = "$seriesKey:$currentSeason:$currentEpisode"
+                activeStreamId = null
+                lastIncomingUri = null
+                initialFocusApplied = false
+                fetchStreamsFromAddon(
+                    mediaType = "series",
+                    streamId = nextStreamId,
+                    imdbId = seriesKey,
+                    target = EpisodeTarget(currentSeason, currentEpisode)
+                )
+            }
         }
-        popup.showAsDropDown(seasonSelector, 0, dp(8))
+        popup.show()
+        popup.listView?.post {
+            popup.listView?.setSelection(checked)
+            popup.listView?.requestFocus()
+        }
     }
 
     private fun renderStatusChip(type: StatusBadgeType, text: String) {
