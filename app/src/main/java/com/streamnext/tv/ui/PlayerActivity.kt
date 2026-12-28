@@ -22,6 +22,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.view.Gravity
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -64,7 +65,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import com.streamnext.tv.ui.PlayerNetwork
 import android.graphics.drawable.GradientDrawable
-import android.transition.TransitionManager
 import android.util.TypedValue
 import android.widget.LinearLayout
 import androidx.compose.animation.AnimatedContent
@@ -94,7 +94,7 @@ class PlayerActivity : ComponentActivity() {
     private var playerView: PlayerView? = null
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
-    private lateinit var rootSplitLayout: LinearLayout
+    private lateinit var rootFrame: FrameLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private enum class EngineMode { AUTO, EXOPLAYER, MPV }
@@ -674,35 +674,25 @@ private fun createPlayer(
         showOsdMessage("Pantalla: $name")
     }
 
-private fun toggleSettingsDrawer(open: Boolean) {
-    TransitionManager.beginDelayedTransition(rootSplitLayout)
-    val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
-    if (open) {
-        mainHandler.removeCallbacks(hideControlsRunnable)
-        tvUi.hideControls()
-        tvUi.floatingSkipButton.visibility = View.GONE
-        lp.width = 0
-        lp.weight = 0.62f
-       // Márgenes más equilibrados para que el recuadro no quede tan aplastado
-        lp.setMargins(dp(28), dp(36), dp(22), dp(36))
-        // Fondo ligeramente más claro en el padre para que resalte el recuadro negro
-        rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
-        playerContainer.background = GradientDrawable().apply {
-            cornerRadius = dp(22).toFloat()
-            setColor(Color.BLACK)
+   private fun toggleSettingsDrawer(open: Boolean) {
+        if (open) {
+            mainHandler.removeCallbacks(hideControlsRunnable)
+            tvUi.hideControls()
+            tvUi.floatingSkipButton.visibility = View.GONE
+            openMainSettingsMenu()
+        } else {
+            if (settingsDrawer.isOpen) settingsDrawer.hide()
+            showControlsWithTimeout(autoHide = true)
         }
-        playerContainer.clipToOutline = true
-        openMainSettingsMenu()
-    } else {
-        if (settingsDrawer.isOpen) settingsDrawer.hide()
-        lp.width = 0
-        lp.weight = 1f
-        lp.setMargins(0, 0, 0, 0)
-        playerContainer.clipToOutline = false
-        showControlsWithTimeout(autoHide = true)
     }
-    playerContainer.layoutParams = lp
-}
+        rootFrame.setBackgroundColor(Color.parseColor("#121316"))
+
+        videoCard = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.BLACK)
+                cornerRadius = 67f   // equivale a unos 40 px visibles con escala 0,5875
+            }
+        }
 
     private fun tryMpvFallback() {
         if (engineMode != EngineMode.AUTO || mpvAttempted) return
