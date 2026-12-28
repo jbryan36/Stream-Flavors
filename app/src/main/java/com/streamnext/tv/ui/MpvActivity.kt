@@ -382,8 +382,8 @@ settingsDrawer.show("Motor de reproducción", items)
         overridePendingTransition(0, 0)
         finish()
     }
-private fun openStreamInfoSubmenu() {
-val eng = engine ?: return
+    private fun openStreamInfoSubmenu() {
+        val eng = engine ?: return
         val displayHz: Float = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display?.mode?.refreshRate ?: 60f
         } else {
@@ -391,15 +391,16 @@ val eng = engine ?: return
             windowManager.defaultDisplay.refreshRate
         }).toFloat()
         val hzText = String.format(Locale.US, "%.3f Hz", displayHz)
+
         val items = listOf(
             PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
-            PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", eng.getVideoSummary(), hasSubmenu = false) {},
             PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", "${exo.videoDecoderCounters?.droppedBufferCount ?: 0}", hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", audioInfo, hasSubmenu = false) {}
+            PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", eng.droppedFrames().toString(), hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", eng.getAudioSummary(), hasSubmenu = false) {}
         )
-settingsDrawer.show("Info del stream", items)
-}
+        settingsDrawer.show("Info del stream", items)
+    }
 private fun openSourcesSubmenu() {
 val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
 items.add(PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() })
