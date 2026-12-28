@@ -256,7 +256,7 @@ class MpvActivity : ComponentActivity() {
         }
     }
 
-        rootFrame.setBackgroundColor(Color.parseColor("#121316"))
+        rootFrame.setBackgroundColor(Color.parseColor("#111216"))
 
         videoCard = FrameLayout(this).apply {
             background = GradientDrawable().apply {
