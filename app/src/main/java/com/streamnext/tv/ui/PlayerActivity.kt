@@ -367,13 +367,8 @@ private fun createPlayer(
 
     // Búfer equilibrado para la RAM del Chromecast sin disparar Garbage Collection:
     val loadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(
-            20_000, // minBufferMs: 20s constantes en memoria
-            50_000, // maxBufferMs: 50s máximo
-            2_500,  // bufferForPlaybackMs: inicio rápido
-            5_000   // bufferForPlaybackAfterRebufferMs
-        )
-        .setTargetBufferBytes(45 * 1024 * 1024) // 45 MB seguros para no saturar RAM del Chromecast
+        .setBufferDurationsMs(30_000, 90_000, 2_500, 5_000)
+        .setTargetBufferBytes(32 * 1024 * 1024)
         .setPrioritizeTimeOverSizeThresholds(true) // Prioriza mantener siempre los 20s de tiempo
         .build()
 
@@ -685,7 +680,7 @@ private fun createPlayer(
             showControlsWithTimeout(autoHide = true)
         }
     }
-        rootFrame.setBackgroundColor(Color.parseColor("#121316"))
+        rootFrame.setBackgroundColor(Color.parseColor("#111216"))
 
         videoCard = FrameLayout(this).apply {
             background = GradientDrawable().apply {
