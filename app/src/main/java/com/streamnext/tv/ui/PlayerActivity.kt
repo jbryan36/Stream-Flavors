@@ -682,9 +682,9 @@ private fun toggleSettingsDrawer(open: Boolean) {
         tvUi.hideControls()
         tvUi.floatingSkipButton.visibility = View.GONE
         lp.width = 0
-        lp.weight = 0.62f
+        lp.weight = 0.615f
        // Márgenes más equilibrados para que el recuadro no quede tan aplastado
-        lp.setMargins(dp(28), dp(36), dp(22), dp(36))
+        lp.setMargins(dp(28), dp(104), dp(22), dp(104))
         // Fondo ligeramente más claro en el padre para que resalte el recuadro negro
         rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
         playerContainer.background = GradientDrawable().apply {
@@ -947,7 +947,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
             PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
             PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
             PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", "${exo.videoDecoderCounters?.droppedBufferCount ?: 0}", hasSubmenu = false) {},
+            //PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", "${exo.videoDecoderCounters?.droppedBufferCount ?: 0}", hasSubmenu = false) {},
             PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", audioInfo, hasSubmenu = false) {}
         )
         settingsDrawer.show("Info del stream", items)
