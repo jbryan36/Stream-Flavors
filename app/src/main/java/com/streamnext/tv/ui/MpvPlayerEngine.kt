@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import `is`.xyz.mpv.MPVLib
 
 class MpvPlayerEngine(
     context: Context,
@@ -135,12 +136,16 @@ class MpvPlayerEngine(
     }
 
     fun selectAudioTrack(trackId: Int) {
-        if (initialized && !released) mpvView.setProp("aid", trackId)
+        if (initialized && !released) is.xyz.mpv.MPVLib.setPropertyInt("aid", trackId)
     }
 
     fun selectSubtitleTrack(trackId: Int?) {
         if (!initialized || released) return
-        if (trackId == null) mpvView.setProp("sid", "no") else mpvView.setProp("sid", trackId)
+        if (trackId == null) {
+            is.xyz.mpv.MPVLib.setPropertyString("sid", "no")
+        } else {
+            is.xyz.mpv.MPVLib.setPropertyInt("sid", trackId)
+        }
     }
 
     fun addExternalSubtitle(subUrl: String) {
