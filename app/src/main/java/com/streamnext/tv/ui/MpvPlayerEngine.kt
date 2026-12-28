@@ -161,6 +161,11 @@ class MpvPlayerEngine(
         return "${w}x${h}$fpsStr$hwStr"
     }
 
+    fun droppedFrames(): Long {
+        if (!initialized || released) return 0L
+        return mpvView.getProp<Long>("frame-drop-count") ?: 0L
+    }
+
     fun getAudioSummary(): String {
         val active = getTracks().firstOrNull { it.type == "audio" && it.selected } ?: return "Por defecto"
         val label = active.lang.uppercase().ifBlank { active.title.ifBlank { "Pista #${active.id}" } }
