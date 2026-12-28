@@ -1,5 +1,8 @@
 package com.streamnext.tv.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -10,15 +13,10 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import android.view.animation.DecelerateInterpolator
 
 class PlayerSettingsDrawer(
     private val context: Context,
@@ -39,6 +37,23 @@ class PlayerSettingsDrawer(
 
     var isOpen: Boolean = false
         private set
+
+    // Vídeo que se encoge al abrir. Se asigna con attachVideo().
+    private var videoHost: View? = null
+
+    // true en ExoPlayer; en MPV conviene false hasta que la superficie esté estable
+    var scaleVideo: Boolean = true
+
+    // Tiempos y curvas: ajustables sin tocar la lógica
+    private val panelMs = 260L
+    private val videoMs = 260L
+    private val videoDelayMs = 0L
+    private val shrinkTo = 0.62f
+    private val openCurve = PathInterpolator(0.2f, 0f, 0f, 1f)
+    private val closeCurve = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+
+    private var panelAnimator: ValueAnimator? = null
+    private var videoAnimator: ValueAnimator? = null
 
     init {
         container = LinearLayout(context).apply {
@@ -68,26 +83,33 @@ class PlayerSettingsDrawer(
             orientation = LinearLayout.VERTICAL
             clipToPadding = false
             clipChildren = false
-            // Este padding lateral deja espacio para que el zoom 1.02x nunca se corte
             setPadding(dp(6), dp(4), dp(6), dp(4))
         }
         scrollView.addView(itemsContainer)
         container.addView(scrollView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
-    fun show(title: String = "Configuración", items: List<SettingItem>, delayMs: Long = 0L, focusItemId: String? = null) {
+    fun attachVideo(view: View) {
+        videoHost = view
+    }
+
+    fun show(
+        title: String = "Configuración",
+        items: List<SettingItem>,
+        delayMs: Long = 0L,
+        focusItemId: String? = null
+    ) {
         headerTitle.text = title
         itemsContainer.removeAllViews()
 
         val rowViews = mutableListOf<View>()
-        items.forEachIndexed { index, item ->
+        items.forEach { item ->
             val row = createSettingCard(item)
             row.id = View.generateViewId()
             rowViews.add(row)
             itemsContainer.addView(row)
         }
 
-        // Configurar navegación D-Pad
         for (i in rowViews.indices) {
             val current = rowViews[i]
             current.nextFocusUpId = if (i > 0) rowViews[i - 1].id else current.id
@@ -96,16 +118,76 @@ class PlayerSettingsDrawer(
             current.nextFocusRightId = current.id
         }
 
+        val wasOpen = isOpen
         isOpen = true
-        container.visibility = View.VISIBLE
-        rowViews.firstOrNull()?.requestFocus()
+        if (wasOpen) {
+            // Solo cambia el contenido: no se vuelve a animar
+            rowViews.firstOrNull()?.requestFocus()
+        } else {
+            animateDrawer(true, delayMs) {
+                rowViews.firstOrNull()?.requestFocus()
+            }
+        }
     }
 
     fun hide() {
-        if (isOpen) {
-            isOpen = false
-            container.visibility = View.GONE
-            onClose()
+        if (!isOpen) return
+        isOpen = false
+        animateDrawer(false) { onClose() }
+    }
+
+    private fun animateDrawer(open: Boolean, startDelayMs: Long = 0L, onEnd: () -> Unit = {}) {
+        val video = if (scaleVideo) videoHost else null
+        val panelW = (container.layoutParams?.width ?: 0).takeIf { it > 0 }
+            ?: (context.resources.displayMetrics.widthPixels * 0.38f).toInt()
+        val panelWf = panelW.toFloat()
+
+        panelAnimator?.cancel()
+        videoAnimator?.cancel()
+
+        if (open) {
+            // Primero la posición fuera de pantalla, luego visible: nunca aparece en el sitio
+            container.alpha = 1f
+            container.translationX = panelWf
+            container.visibility = View.VISIBLE
+        }
+
+        val panelFrom = container.translationX
+        val panelTo = if (open) 0f else panelWf
+        val curve = if (open) openCurve else closeCurve
+
+        panelAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = panelMs
+            startDelay = if (open) startDelayMs else 0L
+            interpolator = curve
+            addUpdateListener { va ->
+                container.translationX = panelFrom + (panelTo - panelFrom) * va.animatedFraction
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (!open) container.visibility = View.GONE
+                    onEnd()
+                }
+            })
+            start()
+        }
+
+        if (video != null) {
+            val videoFrom = video.scaleX
+            val videoTo = if (open) shrinkTo else 1f
+            video.pivotX = 0f
+            video.pivotY = video.height / 2f
+            videoAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = videoMs
+                startDelay = if (open) startDelayMs + videoDelayMs else videoDelayMs
+                interpolator = curve
+                addUpdateListener { va ->
+                    val s = videoFrom + (videoTo - videoFrom) * va.animatedFraction
+                    video.scaleX = s
+                    video.scaleY = s
+                }
+                start()
+            }
         }
     }
 
