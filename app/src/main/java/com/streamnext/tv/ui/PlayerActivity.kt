@@ -22,7 +22,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.view.Gravity
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -52,7 +51,6 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.extractor.ts.TsExtractor
@@ -66,8 +64,14 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import com.streamnext.tv.ui.PlayerNetwork
 import android.graphics.drawable.GradientDrawable
+import android.transition.TransitionManager
 import android.util.TypedValue
 import android.widget.LinearLayout
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
 import android.view.animation.DecelerateInterpolator
 
 @OptIn(UnstableApi::class)
@@ -90,8 +94,7 @@ class PlayerActivity : ComponentActivity() {
     private var playerView: PlayerView? = null
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
-    private lateinit var rootFrame: FrameLayout
-    private lateinit var videoCard: FrameLayout
+    private lateinit var rootSplitLayout: LinearLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private enum class EngineMode { AUTO, EXOPLAYER, MPV }
@@ -236,27 +239,23 @@ class PlayerActivity : ComponentActivity() {
 
         memory = TrackMemory(this)
 
-        rootFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#111216"))
-        }
+rootSplitLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL
+    setBackgroundColor(Color.BLACK)
+}
 
-        videoCard = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.BLACK)
-                cornerRadius = 67f
-            }
-        }
+playerContainer = FrameLayout(this).apply {
+    setBackgroundColor(Color.BLACK)
+}
 
-        playerContainer = FrameLayout(this)
-
-        val view = PlayerView(this).apply {
-            keepScreenOn = true
-            useController = false
-            subtitleView?.apply {
-            setApplyEmbeddedStyles(false)
-            setApplyEmbeddedFontSizes(false)
-            setFractionalTextSize(0.055f)
-            setStyle(
+val view = PlayerView(this).apply {
+    keepScreenOn = true
+    useController = false
+    subtitleView?.apply {
+        setApplyEmbeddedStyles(false)
+        setApplyEmbeddedFontSizes(false)
+        setFractionalTextSize(0.055f)
+        setStyle(
             CaptionStyleCompat(
                 Color.WHITE,
                 Color.TRANSPARENT,
@@ -264,58 +263,43 @@ class PlayerActivity : ComponentActivity() {
                 CaptionStyleCompat.EDGE_TYPE_OUTLINE,
                 Color.BLACK,
                 Typeface.DEFAULT_BOLD
-                )
             )
-        }
+        )
     }
-        this.playerView = view
-        playerContainer.addView(
-            view,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
+}
+this.playerView = view
+playerContainer.addView(
+    view,
+    FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT
+    )
+)
 
-        tvUi = PlayerTvUi(this)
-        tvUi.attachToRoot(playerContainer)
+tvUi = PlayerTvUi(this)
+tvUi.attachToRoot(playerContainer)
 
-        // Debe ir ANTES de cualquier uso del cajón
-        settingsDrawer = PlayerSettingsDrawer(this) {
-            toggleSettingsDrawer(false)
-        }
-        settingsDrawer.attachVideo(playerContainer)
-        settingsDrawer.attachCard(videoCard)
+settingsDrawer = PlayerSettingsDrawer(this) {
+    toggleSettingsDrawer(false)
+}
 
-        rootFrame.addView(
-            videoCard,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-        rootFrame.addView(
-            playerContainer,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-        rootFrame.addView(
-            settingsDrawer.container,
-            FrameLayout.LayoutParams(
-                (resources.displayMetrics.widthPixels * 0.347f).toInt(),
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.END
-            )
-        )
+rootSplitLayout.addView(
+    playerContainer,
+    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+)
+rootSplitLayout.addView(
+    settingsDrawer.container,
+    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.38f)
+)
 
-        setupUiListeners()
-        setContentView(rootFrame)
+setupUiListeners()
+setContentView(rootSplitLayout)
+
 
         player = createPlayer(view)
         loadMedia(intent, forceReload = true)
     }
+
     private fun setupUiListeners() {
         tvUi.btnSkip85.setOnClickListener {
             player?.let { exo ->
@@ -383,8 +367,13 @@ private fun createPlayer(
 
     // Búfer equilibrado para la RAM del Chromecast sin disparar Garbage Collection:
     val loadControl = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(30_000, 90_000, 2_500, 5_000)
-        .setTargetBufferBytes(32 * 1024 * 1024)
+        .setBufferDurationsMs(
+            20_000, // minBufferMs: 20s constantes en memoria
+            50_000, // maxBufferMs: 50s máximo
+            2_500,  // bufferForPlaybackMs: inicio rápido
+            5_000   // bufferForPlaybackAfterRebufferMs
+        )
+        .setTargetBufferBytes(45 * 1024 * 1024) // 45 MB seguros para no saturar RAM del Chromecast
         .setPrioritizeTimeOverSizeThresholds(true) // Prioriza mantener siempre los 20s de tiempo
         .build()
 
@@ -415,27 +404,9 @@ private fun createPlayer(
         .also { exo ->
             exo.setAudioAttributes(audioAttributes, true)
             exo.addListener(playerListener)
-            exo.addAnalyticsListener(object : AnalyticsListener {
-                override fun onDroppedVideoFrames(
-                    eventTime: AnalyticsListener.EventTime,
-                    droppedFrames: Int,
-                    elapsedMs: Long
-                ) {
-                    Log.w("VideoStutter", "descartados=$droppedFrames en ${elapsedMs}ms t=${eventTime.realtimeMs}")
-                }
-
-                override fun onVideoFrameProcessingOffset(
-                    eventTime: AnalyticsListener.EventTime,
-                    totalProcessingOffsetUs: Long,
-                    frameCount: Int
-                ) {
-                    val avgMs = totalProcessingOffsetUs / frameCount / 1000
-                    if (avgMs > 20) Log.w("VideoStutter", "decodificación tarde ${avgMs}ms de media")
-                }
-            })
-                view.player = exo
-            }
-    }    
+            view.player = exo
+        }
+}
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -703,18 +674,36 @@ private fun createPlayer(
         showOsdMessage("Pantalla: $name")
     }
 
-   private fun toggleSettingsDrawer(open: Boolean) {
-        if (open) {
-            mainHandler.removeCallbacks(hideControlsRunnable)
-            tvUi.hideControls()
-            tvUi.floatingSkipButton.visibility = View.GONE
-            openMainSettingsMenu()
-        } else {
-            if (settingsDrawer.isOpen) settingsDrawer.hide()
-            showControlsWithTimeout(autoHide = true)
+private fun toggleSettingsDrawer(open: Boolean) {
+    TransitionManager.beginDelayedTransition(rootSplitLayout)
+    val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
+    if (open) {
+        mainHandler.removeCallbacks(hideControlsRunnable)
+        tvUi.hideControls()
+        tvUi.floatingSkipButton.visibility = View.GONE
+        lp.width = 0
+        lp.weight = 0.62f
+       // Márgenes más equilibrados para que el recuadro no quede tan aplastado
+        lp.setMargins(dp(28), dp(36), dp(22), dp(36))
+        // Fondo ligeramente más claro en el padre para que resalte el recuadro negro
+        rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
+        playerContainer.background = GradientDrawable().apply {
+            cornerRadius = dp(22).toFloat()
+            setColor(Color.BLACK)
         }
+        playerContainer.clipToOutline = true
+        openMainSettingsMenu()
+    } else {
+        if (settingsDrawer.isOpen) settingsDrawer.hide()
+        lp.width = 0
+        lp.weight = 1f
+        lp.setMargins(0, 0, 0, 0)
+        playerContainer.clipToOutline = false
+        showControlsWithTimeout(autoHide = true)
     }
-    
+    playerContainer.layoutParams = lp
+}
+
     private fun tryMpvFallback() {
         if (engineMode != EngineMode.AUTO || mpvAttempted) return
         mpvAttempted = true
@@ -948,17 +937,20 @@ private fun createPlayer(
             }
         }
 
-        val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val displayHz: Float = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display?.mode?.refreshRate ?: 60f
         } else {
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.refreshRate
+        }).toFloat()
+        val hzText = String.format(Locale.US, "%.3f Hz", displayHz)
         }
 
         val items = listOf(
             PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
             PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", String.format("%.3f Hz", displayHz), hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
+            PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", "${exo.videoDecoderCounters?.droppedBufferCount ?: 0}", hasSubmenu = false) {},
             PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", audioInfo, hasSubmenu = false) {}
         )
         settingsDrawer.show("Info del stream", items)
