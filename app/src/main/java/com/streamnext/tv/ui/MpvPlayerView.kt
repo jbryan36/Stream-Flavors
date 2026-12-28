@@ -5,15 +5,7 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import `is`.xyz.mpv.MPVLib.MpvFormat
-import `is`.xyz.mpv.MPVLib.observeProperty
-import `is`.xyz.mpv.MPVLib.propBoolean
-import `is`.xyz.mpv.MPVLib.propDouble
-import `is`.xyz.mpv.MPVLib.propFloat
-import `is`.xyz.mpv.MPVLib.propInt
-import `is`.xyz.mpv.MPVLib.propLong
-import `is`.xyz.mpv.MPVLib.propNode
-import `is`.xyz.mpv.MPVLib.propString
+import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.BaseMPVView
 
 class MpvPlayerView @JvmOverloads constructor(
