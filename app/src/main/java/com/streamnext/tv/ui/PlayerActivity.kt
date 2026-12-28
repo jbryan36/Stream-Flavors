@@ -252,8 +252,22 @@ class PlayerActivity : ComponentActivity() {
         val view = PlayerView(this).apply {
             keepScreenOn = true
             useController = false
-            // ...resto de la configuración de subtítulos que ya tenías
+            subtitleView?.apply {
+            setApplyEmbeddedStyles(false)
+            setApplyEmbeddedFontSizes(false)
+            setFractionalTextSize(0.055f)
+            setStyle(
+            CaptionStyleCompat(
+                Color.WHITE,
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                Color.BLACK,
+                Typeface.DEFAULT_BOLD
+                )
+            )
         }
+    }
         this.playerView = view
         playerContainer.addView(
             view,
@@ -301,47 +315,6 @@ class PlayerActivity : ComponentActivity() {
 
         player = createPlayer(view)
         loadMedia(intent, forceReload = true)
-
-val view = PlayerView(this).apply {
-    keepScreenOn = true
-    useController = false
-    subtitleView?.apply {
-        setApplyEmbeddedStyles(false)
-        setApplyEmbeddedFontSizes(false)
-        setFractionalTextSize(0.055f)
-        setStyle(
-            CaptionStyleCompat(
-                Color.WHITE,
-                Color.TRANSPARENT,
-                Color.TRANSPARENT,
-                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                Color.BLACK,
-                Typeface.DEFAULT_BOLD
-            )
-        )
-    }
-}
-this.playerView = view
-playerContainer.addView(
-    view,
-    FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.MATCH_PARENT
-    )
-)
-
-tvUi = PlayerTvUi(this)
-tvUi.attachToRoot(playerContainer)
-
-settingsDrawer = PlayerSettingsDrawer(this) {
-    toggleSettingsDrawer(false)
-}
-
-setupUiListeners()
-
-        player = createPlayer(view)
-        loadMedia(intent, forceReload = true)
-    }
 
     private fun setupUiListeners() {
         tvUi.btnSkip85.setOnClickListener {
