@@ -244,8 +244,8 @@ class MpvActivity : ComponentActivity() {
             tvUi.hideControls()
             tvUi.floatingSkipButton.visibility = View.GONE
             lp.width = 0
-            lp.weight = 0.62f
-            lp.setMargins(dp(30), dp(32), dp(24), dp(32))
+            lp.weight = 0.615f
+            lp.setMargins(dp(28), dp(104), dp(22), dp(104))
             rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
             playerContainer.background = GradientDrawable().apply {
                 cornerRadius = dp(22).toFloat()
@@ -313,7 +313,7 @@ toggleSettingsDrawer(false)
 openInExternalPlayer()
 }
 )
-settingsDrawer.show("Configuración", items, delayMs = 200L, focusItemId = focusItemId)
+settingsDrawer.show("Configuración", items, delayMs = 120L, focusItemId = focusItemId)
 }
 private fun openTrackSubmenu(isAudio: Boolean, title: String) {
 val eng = engine ?: return
