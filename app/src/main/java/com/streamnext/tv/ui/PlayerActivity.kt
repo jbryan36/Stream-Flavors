@@ -937,13 +937,12 @@ private fun toggleSettingsDrawer(open: Boolean) {
             }
         }
 
-        val displayHz: Float = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val displayHz = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             display?.mode?.refreshRate ?: 60f
         } else {
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay.refreshRate
-        }).toFloat()
-        val hzText = String.format(Locale.US, "%.3f Hz", displayHz)
+        }
         val items = listOf(
             PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
             PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
