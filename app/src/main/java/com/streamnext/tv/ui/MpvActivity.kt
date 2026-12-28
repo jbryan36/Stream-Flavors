@@ -10,13 +10,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.transition.TransitionManager
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Toast
@@ -24,7 +24,6 @@ import androidx.activity.ComponentActivity
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
-import androidx.media3.exoplayer.analytics.AnalyticsListener
 
 class MpvActivity : ComponentActivity() {
 
@@ -35,8 +34,7 @@ class MpvActivity : ComponentActivity() {
 
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
-    private lateinit var rootFrame: FrameLayout
-    private lateinit var videoCard: FrameLayout
+    private lateinit var rootSplitLayout: LinearLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private var engine: MpvPlayerEngine? = null
@@ -119,16 +117,9 @@ class MpvActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         memory = TrackMemory(this)
 
-        rootFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#111216"))
-        }
-        playerContainer = FrameLayout(this)
-
-        videoCard = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.BLACK)
-                cornerRadius = 67f
-            }
+        rootSplitLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.BLACK)
         }
 
         playerContainer = FrameLayout(this).apply {
@@ -141,20 +132,18 @@ class MpvActivity : ComponentActivity() {
         settingsDrawer = PlayerSettingsDrawer(this) {
             toggleSettingsDrawer(false)
         }
-        settingsDrawer.attachVideo(playerContainer)
-        settingsDrawer.attachCard(videoCard)
-        settingsDrawer.scaleVideo = false   // cámbialo a true cuando el panel ya se vea bien
 
-        rootFrame.addView(videoCard, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        rootFrame.addView(playerContainer, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        rootFrame.addView(settingsDrawer.container, FrameLayout.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.347f).toInt(),
-            ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
+        rootSplitLayout.addView(
+            playerContainer,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        )
+        rootSplitLayout.addView(
+            settingsDrawer.container,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.38f)
+        )
 
         setupUiListeners()
-        setContentView(rootFrame)
+        setContentView(rootSplitLayout)
 
         startPlayback(intent)
     }
@@ -248,15 +237,31 @@ class MpvActivity : ComponentActivity() {
     }
 
     private fun toggleSettingsDrawer(open: Boolean) {
+        TransitionManager.beginDelayedTransition(rootSplitLayout)
+        val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
         if (open) {
             mainHandler.removeCallbacks(hideControlsRunnable)
             tvUi.hideControls()
             tvUi.floatingSkipButton.visibility = View.GONE
+            lp.width = 0
+            lp.weight = 0.62f
+            lp.setMargins(dp(30), dp(32), dp(24), dp(32))
+            rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
+            playerContainer.background = GradientDrawable().apply {
+                cornerRadius = dp(22).toFloat()
+                setColor(Color.BLACK)
+            }
+            playerContainer.clipToOutline = true
             openMainSettingsMenu()
         } else {
             if (settingsDrawer.isOpen) settingsDrawer.hide()
+            lp.width = 0
+            lp.weight = 1f
+            lp.setMargins(0, 0, 0, 0)
+            playerContainer.clipToOutline = false
             showControlsWithTimeout(autoHide = true)
         }
+        playerContainer.layoutParams = lp
     }
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
@@ -356,18 +361,18 @@ openMainSettingsMenu()
 }
 settingsDrawer.show(title, items)
 }
-private fun openEngineSubmenu() {
-val items = listOf(
-PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu("engine") },
-PlayerSettingsDrawer.SettingItem("engine_exo", "", "ExoPlayer", subtitle = "Cambiar a Media3", hasSubmenu = false) {
-switchBackToExoPlayer()
-},
-PlayerSettingsDrawer.SettingItem("engine_mpv", "✓", "MPV", subtitle = "Motor actual", hasSubmenu = false) {
-openMainSettingsMenu("engine")
-}
-)
-settingsDrawer.show("Motor de reproducción", items)
-}
+    private fun openEngineSubmenu() {
+        val items = listOf(
+            PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu("engine") },
+            PlayerSettingsDrawer.SettingItem("engine_exo", "", "ExoPlayer", subtitle = "Cambiar a Media3", hasSubmenu = false) {
+            switchBackToExoPlayer()
+        },
+            PlayerSettingsDrawer.SettingItem("engine_mpv", "✓", "MPV", subtitle = "Motor actual", hasSubmenu = false) {
+            openMainSettingsMenu("engine")
+            }
+        )
+            settingsDrawer.show("Motor de reproducción", items)
+    }
 
     private fun switchBackToExoPlayer() {
         saveCurrentProgress()
