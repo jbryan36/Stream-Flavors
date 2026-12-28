@@ -1,6 +1,8 @@
 package com.streamnext.tv.ui
 
 import android.content.Context
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
