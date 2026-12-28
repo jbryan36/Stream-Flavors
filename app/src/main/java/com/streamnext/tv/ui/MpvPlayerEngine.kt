@@ -4,7 +4,7 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import `is`.xyz.mpv.MPVLib
+import com.streamnext.tv.ui.MpvPlayerView
 
 class MpvPlayerEngine(
     context: Context,
@@ -136,16 +136,12 @@ class MpvPlayerEngine(
     }
 
     fun selectAudioTrack(trackId: Int) {
-        if (initialized && !released) is.xyz.mpv.MPVLib.setPropertyInt("aid", trackId)
+        if (initialized && !released) mpvView.command("set", "aid", trackId.toString())
     }
 
     fun selectSubtitleTrack(trackId: Int?) {
         if (!initialized || released) return
-        if (trackId == null) {
-            is.xyz.mpv.MPVLib.setPropertyString("sid", "no")
-        } else {
-            is.xyz.mpv.MPVLib.setPropertyInt("sid", trackId)
-        }
+        mpvView.command("set", "sid", trackId?.toString() ?: "no")
     }
 
     fun addExternalSubtitle(subUrl: String) {
