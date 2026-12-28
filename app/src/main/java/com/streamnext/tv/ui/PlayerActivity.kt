@@ -315,7 +315,7 @@ class PlayerActivity : ComponentActivity() {
 
         player = createPlayer(view)
         loadMedia(intent, forceReload = true)
-
+    }
     private fun setupUiListeners() {
         tvUi.btnSkip85.setOnClickListener {
             player?.let { exo ->
