@@ -5,7 +5,6 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import `is`.xyz.mpv.MPVLib
 import `is`.xyz.mpv.BaseMPVView
 
 class MpvPlayerView @JvmOverloads constructor(
