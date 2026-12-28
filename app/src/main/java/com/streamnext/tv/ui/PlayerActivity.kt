@@ -239,7 +239,6 @@ class PlayerActivity : ComponentActivity() {
         rootFrame = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#111216"))
         }
-        playerContainer = FrameLayout(this)
 
         videoCard = FrameLayout(this).apply {
             background = GradientDrawable().apply {
@@ -247,21 +246,61 @@ class PlayerActivity : ComponentActivity() {
                 cornerRadius = 67f
             }
         }
-        rootFrame.addView(videoCard, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        rootFrame.addView(playerContainer, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        rootFrame.addView(settingsDrawer.container, FrameLayout.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.347f).toInt(),
-            ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
 
+        playerContainer = FrameLayout(this)
+
+        val view = PlayerView(this).apply {
+            keepScreenOn = true
+            useController = false
+            // ...resto de la configuración de subtítulos que ya tenías
+        }
+        this.playerView = view
+        playerContainer.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        tvUi = PlayerTvUi(this)
+        tvUi.attachToRoot(playerContainer)
+
+        // Debe ir ANTES de cualquier uso del cajón
+        settingsDrawer = PlayerSettingsDrawer(this) {
+            toggleSettingsDrawer(false)
+        }
         settingsDrawer.attachVideo(playerContainer)
         settingsDrawer.attachCard(videoCard)
+
+        rootFrame.addView(
+            videoCard,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        rootFrame.addView(
+            playerContainer,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        rootFrame.addView(
+            settingsDrawer.container,
+            FrameLayout.LayoutParams(
+                (resources.displayMetrics.widthPixels * 0.347f).toInt(),
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.END
+            )
+        )
+
+        setupUiListeners()
         setContentView(rootFrame)
 
-playerContainer = FrameLayout(this).apply {
-    setBackgroundColor(Color.BLACK)
-}
+        player = createPlayer(view)
+        loadMedia(intent, forceReload = true)
 
 val view = PlayerView(this).apply {
     keepScreenOn = true
