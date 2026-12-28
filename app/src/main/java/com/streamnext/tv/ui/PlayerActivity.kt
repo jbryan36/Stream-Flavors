@@ -95,6 +95,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootFrame: FrameLayout
+    private lateinit var videoCard: FrameLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private enum class EngineMode { AUTO, EXOPLAYER, MPV }
@@ -239,10 +240,28 @@ class PlayerActivity : ComponentActivity() {
 
         memory = TrackMemory(this)
 
-rootSplitLayout = LinearLayout(this).apply {
-    orientation = LinearLayout.HORIZONTAL
-    setBackgroundColor(Color.BLACK)
-}
+        rootFrame = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#111216"))
+        }
+        playerContainer = FrameLayout(this)
+
+        videoCard = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.BLACK)
+                cornerRadius = 67f
+            }
+        }
+        rootFrame.addView(videoCard, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rootFrame.addView(playerContainer, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rootFrame.addView(settingsDrawer.container, FrameLayout.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.347f).toInt(),
+            ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
+
+        settingsDrawer.attachVideo(playerContainer)
+        settingsDrawer.attachCard(videoCard)
+        setContentView(rootFrame)
 
 playerContainer = FrameLayout(this).apply {
     setBackgroundColor(Color.BLACK)
@@ -698,15 +717,7 @@ private fun createPlayer(
             showControlsWithTimeout(autoHide = true)
         }
     }
-        rootFrame.setBackgroundColor(Color.parseColor("#111216"))
-
-        videoCard = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.BLACK)
-                cornerRadius = 67f   // equivale a unos 40 px visibles con escala 0,5875
-            }
-        }
-
+    
     private fun tryMpvFallback() {
         if (engineMode != EngineMode.AUTO || mpvAttempted) return
         mpvAttempted = true
