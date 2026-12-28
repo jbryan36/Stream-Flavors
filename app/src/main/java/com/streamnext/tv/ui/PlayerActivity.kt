@@ -297,18 +297,7 @@ settingsDrawer = PlayerSettingsDrawer(this) {
     toggleSettingsDrawer(false)
 }
 
-rootSplitLayout.addView(
-    playerContainer,
-    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-)
-rootSplitLayout.addView(
-    settingsDrawer.container,
-    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.38f)
-)
-
 setupUiListeners()
-setContentView(rootSplitLayout)
-
 
         player = createPlayer(view)
         loadMedia(intent, forceReload = true)
