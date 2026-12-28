@@ -35,6 +35,7 @@ class MpvActivity : ComponentActivity() {
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootFrame: FrameLayout
+    private lateinit var videoCard: FrameLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private var engine: MpvPlayerEngine? = null
