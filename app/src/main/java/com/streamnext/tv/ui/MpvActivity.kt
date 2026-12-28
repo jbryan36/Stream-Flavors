@@ -120,7 +120,15 @@ class MpvActivity : ComponentActivity() {
         memory = TrackMemory(this)
 
         rootFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.parseColor("#111216"))
+        }
+        playerContainer = FrameLayout(this)
+
+        videoCard = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.BLACK)
+                cornerRadius = 67f
+            }
         }
 
         playerContainer = FrameLayout(this).apply {
@@ -134,23 +142,16 @@ class MpvActivity : ComponentActivity() {
             toggleSettingsDrawer(false)
         }
         settingsDrawer.attachVideo(playerContainer)
+        settingsDrawer.attachCard(videoCard)
         settingsDrawer.scaleVideo = false   // cámbialo a true cuando el panel ya se vea bien
 
-        rootFrame.addView(
-            playerContainer,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-        rootFrame.addView(
-            settingsDrawer.container,
-            FrameLayout.LayoutParams(
-                (resources.displayMetrics.widthPixels * 0.38f).toInt(),
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.END
-            )
-        )
+        rootFrame.addView(videoCard, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rootFrame.addView(playerContainer, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        rootFrame.addView(settingsDrawer.container, FrameLayout.LayoutParams(
+            (resources.displayMetrics.widthPixels * 0.347f).toInt(),
+            ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
 
         setupUiListeners()
         setContentView(rootFrame)
@@ -257,15 +258,6 @@ class MpvActivity : ComponentActivity() {
             showControlsWithTimeout(autoHide = true)
         }
     }
-
-        rootFrame.setBackgroundColor(Color.parseColor("#111216"))
-
-        videoCard = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.BLACK)
-                cornerRadius = 67f   // equivale a unos 40 px visibles con escala 0,5875
-            }
-        }
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
