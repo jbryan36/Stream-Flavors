@@ -944,8 +944,6 @@ private fun toggleSettingsDrawer(open: Boolean) {
             windowManager.defaultDisplay.refreshRate
         }).toFloat()
         val hzText = String.format(Locale.US, "%.3f Hz", displayHz)
-        }
-
         val items = listOf(
             PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
             PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", videoInfo, hasSubmenu = false) {},
