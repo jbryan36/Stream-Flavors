@@ -48,17 +48,26 @@ class PlayerSettingsDrawer(
     private val panelMs = 260L
     private val videoMs = 260L
     private val videoDelayMs = 0L
-    private val shrinkTo = 0.62f
+    private val shrinkTo = 0.5875f        // 1128 / 1920
+    private val shrinkLeftFrac = 0.0292f  // 56 / 1920
     private val openCurve = PathInterpolator(0.2f, 0f, 0f, 1f)
     private val closeCurve = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
     private var panelAnimator: ValueAnimator? = null
     private var videoAnimator: ValueAnimator? = null
+    private var cardHost: View? = null
+    private var cardAnimator: ValueAnimator? = null
+    private val cardScaleY = 0.8667f   // 936 / 1080
+    private val cardTopFrac = 0.0667f  // 72 / 1080
+
+    fun attachCard(view: View) {
+        cardHost = view
+    }
 
     init {
         container = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#121316"))
+            setBackgroundColor(Color.parseColor("#111216"))
             setPadding(dp(24), dp(32), dp(28), dp(24))
             visibility = View.GONE
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
@@ -185,6 +194,36 @@ class PlayerSettingsDrawer(
                     val s = videoFrom + (videoTo - videoFrom) * va.animatedFraction
                     video.scaleX = s
                     video.scaleY = s
+                }
+                start()
+            }
+        }
+
+        cardHost?.let { card ->
+            val parent = card.parent as? View
+            val pw = parent?.width?.toFloat() ?: 0f
+            val ph = parent?.height?.toFloat() ?: 0f
+            val fromSx = card.scaleX
+            val toSx = if (open) shrinkTo else 1f
+            val fromSy = card.scaleY
+            val toSy = if (open) cardScaleY else 1f
+            val fromTx = card.translationX
+            val toTx = if (open) pw * shrinkLeftFrac else 0f
+            val fromTy = card.translationY
+            val toTy = if (open) ph * cardTopFrac else 0f
+            card.pivotX = 0f
+            card.pivotY = 0f
+            cardAnimator?.cancel()
+            cardAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = videoMs
+                startDelay = if (open) startDelayMs + videoDelayMs else videoDelayMs
+                interpolator = curve
+                addUpdateListener { va ->
+                    val f = va.animatedFraction
+                    card.scaleX = fromSx + (toSx - fromSx) * f
+                    card.scaleY = fromSy + (toSy - fromSy) * f
+                    card.translationX = fromTx + (toTx - fromTx) * f
+                    card.translationY = fromTy + (toTy - fromTy) * f
                 }
                 start()
             }
