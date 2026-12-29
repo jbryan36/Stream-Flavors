@@ -277,8 +277,6 @@ private fun toggleSettingsDrawer(open: Boolean) {
             setColor(Color.TRANSPARENT)
         }
         playerContainer.clipToOutline = true
-        clipChildren = false
-        clipToPadding = false
         openMainSettingsMenu()
     } else {
         if (settingsDrawer.isOpen) settingsDrawer.hide()
@@ -286,12 +284,9 @@ private fun toggleSettingsDrawer(open: Boolean) {
         lp.weight = 0.80f
         lp.setMargins(dp(0), dp(0), dp(0), dp(0))
         playerContainer.clipToOutline = false
-        clipChildren = false
-            clipToPadding = false
     }
     playerContainer.layoutParams = lp
 }
-
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
