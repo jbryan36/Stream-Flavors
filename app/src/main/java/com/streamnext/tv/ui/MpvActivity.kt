@@ -13,7 +13,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.transition.ChangeBounds
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.transition.AutoTransition
+import android.transition.Transition
 import android.transition.TransitionManager
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -241,61 +244,48 @@ class MpvActivity : ComponentActivity() {
         })
     }
 
-    private fun toggleSettingsDrawer(open: Boolean) {
-
-    // Cancelar cualquier animación de opacidad anterior
-    val video = playerContainer.getChildAt(0)
-    video?.animate()?.cancel()
-    video?.alpha = 1f
-
-    // Animar exclusivamente los cambios del contenedor
-    val transition = ChangeBounds().apply {
-        duration = 260L
-        addTarget(playerContainer)
+private fun toggleSettingsDrawer(open: Boolean) {
+    // Cast seguro al SurfaceView de MPV
+    val mpvSurfaceView = playerContainer.getChildAt(0) as? SurfaceView
+    
+    val transition = AutoTransition().apply {
+        duration = 260
+        // Excluir el SurfaceView específicamente
+        mpvSurfaceView?.holder?.addCallback(object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {}
+        override fun surfaceDestroyed(holder: SurfaceHolder) {}
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        }
+    })
     }
-
-    TransitionManager.beginDelayedTransition(
-        rootSplitLayout,
-        transition
-    )
-
+   
+    TransitionManager.beginDelayedTransition(rootSplitLayout, transition)
+    
     val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
-
     if (open) {
         mainHandler.removeCallbacks(hideControlsRunnable)
         tvUi.hideControls()
         tvUi.floatingSkipButton.visibility = View.GONE
-
         lp.width = 0
         lp.weight = 0.615f
-        lp.setMargins(
-            dp(28),
-            dp(104),
-            dp(22),
-            dp(104)
-        )
-
-        playerContainer.clipToOutline = true
-
-        openMainSettingsMenu()
-
-    } else {
-        if (settingsDrawer.isOpen) {
-            settingsDrawer.hide()
+        lp.setMargins(dp(28), dp(104), dp(22), dp(104))
+        rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
+        playerContainer.background = GradientDrawable().apply {
+            cornerRadius = dp(22).toFloat()
+            setColor(Color.BLACK)
         }
-
+        playerContainer.clipToOutline = true
+        openMainSettingsMenu()
+    } else {
+        if (settingsDrawer.isOpen) settingsDrawer.hide()
         lp.width = 0
         lp.weight = 1f
         lp.setMargins(0, 0, 0, 0)
-
         playerContainer.clipToOutline = false
-
-        showControlsWithTimeout(autoHide = true)
     }
-
-    // Aplicar las nuevas dimensiones
     playerContainer.layoutParams = lp
 }
+
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
