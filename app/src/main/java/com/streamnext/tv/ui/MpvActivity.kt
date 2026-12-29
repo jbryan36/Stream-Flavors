@@ -247,7 +247,6 @@ class MpvActivity : ComponentActivity() {
 private val rootBackgroundColor = Color.parseColor("#121316")
 
 private fun toggleSettingsDrawer(open: Boolean) {
-private fun toggleSettingsDrawer(open: Boolean) {
     val mpvSurfaceView = playerContainer.getChildAt(0) as? SurfaceView
 
     val transition = ChangeBounds().apply {
