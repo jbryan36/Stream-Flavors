@@ -129,7 +129,7 @@ class MpvActivity : ComponentActivity() {
         }
 
         playerContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
+            setBackgroundColor(Color.BLACK)
         }
 
         tvUi = PlayerTvUi(this)
@@ -266,7 +266,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
 
         playerContainer.background = GradientDrawable().apply {
             cornerRadius = dp(22).toFloat()
-            setColor(Color.TRANSPARENT)
+            setColor(Color.BLACK)
         }
         playerContainer.clipToOutline = true
 
