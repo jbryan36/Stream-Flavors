@@ -365,7 +365,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
 
         lp.width = 0
         lp.weight = 1f
-        lp.setMargins(0,0,0,0))
+        lp.setMargins(0,0,0,0)
         playerContainer.layoutParams = lp
 
         playerContainer.animate().cancel()
