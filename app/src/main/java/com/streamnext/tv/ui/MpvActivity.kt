@@ -282,7 +282,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         if (settingsDrawer.isOpen) settingsDrawer.hide()
         lp.width = 0
         lp.weight = 0.62f
-        lp.setMargins(lp(1), lp(1), lp(1), lp(1))
+        lp.setMargins(dp(1), dp(1), dp(1), dp(1))
         playerContainer.clipToOutline = true
     }
     playerContainer.layoutParams = lp
