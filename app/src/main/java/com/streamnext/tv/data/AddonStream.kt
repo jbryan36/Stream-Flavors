@@ -8,6 +8,6 @@ data class AddonStream(
     val sizeLabel: String = "",
     val audioLabel: String = "",
     val languages: String = "",
-    val badges: String = ""
+    val badges: String = "",
+    val headers: Map<String, String> = emptyMap()
 )
-
