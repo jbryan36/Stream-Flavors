@@ -43,36 +43,44 @@ object PlayerNetwork {
         .retryOnConnectionFailure(true)
         .build()
 
-    suspend fun getAddonJson(url: String, maxRetries: Int = 2): Pair<Int, String> {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", DEFAULT_USER_AGENT)
-            .header("Accept", "application/json")
-            .build()
+suspend fun getAddonJson(url: String, maxRetries: Int = 2): Pair<Int, String> {
+    val request = Request.Builder()
+        .url(url)
+        .header("User-Agent", DEFAULT_USER_AGENT)
+        .header("Accept", "application/json")
+        .build()
 
-        var attempt = 0
-        while (true) {
-            try {
-                addonClient.newCall(request).execute().use { response ->
-                    val code = response.code
-                    val body = response.body?.string().orEmpty()
-                    if ((code == 502 || code == 503 || code == 504) && attempt < maxRetries) {
-                        attempt++
-                        delay(1500L * attempt)
-                        continue
-                    }
-                    return code to body
-                }
-            } catch (e: SocketTimeoutException) {
-                if (attempt < maxRetries) {
-                    attempt++
-                    delay(1500L * attempt)
-                    continue
-                }
-                throw e
+    var attempt = 0
+    while (true) {
+        val outcome: Result<Pair<Int, String>> = try {
+            addonClient.newCall(request).execute().use { response ->
+                Result.success(response.code to response.body?.string().orEmpty())
             }
+        } catch (e: SocketTimeoutException) {
+            Result.failure(e)
+        } catch (e: IOException) {
+            Result.failure(e)
         }
+
+        val exception = outcome.exceptionOrNull()
+        if (exception != null) {
+            if (exception is SocketTimeoutException && attempt < maxRetries) {
+                attempt++
+                delay(1500L * attempt)
+                continue
+            }
+            throw exception
+        }
+
+        val (code, body) = outcome.getOrThrow()
+        if ((code == 502 || code == 503 || code == 504) && attempt < maxRetries) {
+            attempt++
+            delay(1500L * attempt)
+            continue
+        }
+        return code to body
     }
+}
 
     fun createDataSourceFactory(
         context: Context,
