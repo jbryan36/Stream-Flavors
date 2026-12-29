@@ -13,11 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.SurfaceHolder
-import android.view.SurfaceView
-import androidx.transition.ChangeBounds
-import androidx.transition.TransitionManager
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
@@ -45,6 +41,8 @@ class MpvActivity : ComponentActivity() {
     private lateinit var rootSplitLayout: LinearLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
+    private var playerShrunk = false
+    private var pendingExpandCommit = false
     private var engine: MpvPlayerEngine? = null
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
@@ -247,18 +245,16 @@ class MpvActivity : ComponentActivity() {
 private val rootBackgroundColor = Color.parseColor("#121316")
 
 private fun toggleSettingsDrawer(open: Boolean) {
-    val mpvSurfaceView = playerContainer.getChildAt(0) as? SurfaceView
-
-    val transition = ChangeBounds().apply {
-        duration = 260
-        interpolator = DecelerateInterpolator()
-        mpvSurfaceView?.let { excludeTarget(it, true) }
-    }
-
-    TransitionManager.beginDelayedTransition(rootSplitLayout, transition)
-
     val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
+
     if (open) {
+        if (playerShrunk) return
+
+        val rootW = rootSplitLayout.width.toFloat()
+        val rootH = rootSplitLayout.height.toFloat()
+        val curW = playerContainer.width.toFloat()
+        val curH = playerContainer.height.toFloat()
+
         mainHandler.removeCallbacks(hideControlsRunnable)
         tvUi.hideControls()
         tvUi.floatingSkipButton.visibility = View.GONE
@@ -266,23 +262,131 @@ private fun toggleSettingsDrawer(open: Boolean) {
         lp.width = 0
         lp.weight = 0.62f
         lp.setMargins(dp(28), dp(104), dp(22), dp(104))
+        playerContainer.layoutParams = lp
 
         playerContainer.background = GradientDrawable().apply {
             cornerRadius = dp(22).toFloat()
             setColor(Color.TRANSPARENT)
         }
         playerContainer.clipToOutline = true
-        openMainSettingsMenu()
-    } else {
-        if (settingsDrawer.isOpen) settingsDrawer.hide()
 
+        openMainSettingsMenu() // tu drawer se desliza solo (delay 120 ms)
+
+        playerShrunk = true
+        pendingExpandCommit = false
+
+        // Tamaño final real: 0.80 / (0.80 + 0.38) del ancho, menos márgenes
+        val finalW = rootW * 0.62f - dp(50)
+        val finalH = rootH - dp(208)
+
+        playerContainer.animate().cancel()
+        playerContainer.pivotX = 0f
+        playerContainer.pivotY = finalH / 2f
+        playerContainer.scaleX = if (finalW > 0 && curW > 0) curW / finalW else 1f
+        playerContainer.scaleY = if (finalH > 0 && curH > 0) curH / finalH else 1f
+        playerContainer.translationX = -dp(28).toFloat()
+        playerContainer.translationY = 0f
+
+        playerContainer.animate()
+            .scaleX(1f).scaleY(1f)
+            .translationX(0f).translationY(0f)
+            .setStartDelay(120) // sincronizado con el show() del drawer
+            .setDuration(260)
+            .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f)) // misma curva que tu drawer
+            .start()
+        return
+    }
+
+    // --- Cierre ---
+    if (settingsDrawer.isOpen) {
+        // 1ª llamada: el panel se desliza fuera solo; el player se expande
+        // por scale SIN tocar el layout todavía (quedará commiteado al acabar)
+        settingsDrawer.hide()
+
+        if (playerShrunk) {
+            val rootW = rootSplitLayout.width.toFloat()
+            val rootH = rootSplitLayout.height.toFloat()
+            val curW = playerContainer.width.toFloat()
+            val curH = playerContainer.height.toFloat()
+
+            playerShrunk = false
+            pendingExpandCommit = true
+
+            playerContainer.animate().cancel()
+            playerContainer.pivotX = 0f
+            playerContainer.pivotY = curH / 2f
+            playerContainer.scaleX = 1f
+            playerContainer.scaleY = 1f
+            playerContainer.translationX = 0f
+            playerContainer.translationY = 0f
+
+            playerContainer.animate()
+                .scaleX(if (curW > 0) rootW / curW else 1f)
+                .scaleY(if (curH > 0) rootH / curH else 1f)
+                .translationX(-dp(28).toFloat())
+                .translationY(0f)
+                .setDuration(260)
+                .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
+                .start()
+        }
+        return
+    }
+
+    if (pendingExpandCommit) {
+        // 2ª llamada: viene del onClose del drawer, ya es GONE.
+        // Se aplica el layout final y se resetea el scale en el mismo frame:
+        // la posición visual ya era esa, no hay salto.
+        pendingExpandCommit = false
+
+        playerContainer.animate().cancel()
         lp.width = 0
         lp.weight = 1f
         lp.setMargins(0,0,0,0)
+        playerContainer.layoutParams = lp
+
+        playerContainer.scaleX = 1f
+        playerContainer.scaleY = 1f
+        playerContainer.translationX = 0f
+        playerContainer.translationY = 0f
         playerContainer.clipToOutline = false
+        playerContainer.background = null
+        return
     }
 
-    playerContainer.layoutParams = lp
+    if (playerShrunk) {
+        // Cierre iniciado desde el propio drawer (DPAD_LEFT en una card):
+        // su onClose llega aquí con el drawer ya GONE.
+        val rootW = rootSplitLayout.width.toFloat()
+        val rootH = rootSplitLayout.height.toFloat()
+        val curW = playerContainer.width.toFloat()
+        val curH = playerContainer.height.toFloat()
+
+        playerShrunk = false
+
+        lp.width = 0
+        lp.weight = 1f
+        lp.setMargins(0,0,0,0))
+        playerContainer.layoutParams = lp
+
+        playerContainer.animate().cancel()
+        playerContainer.pivotX = 0f
+        playerContainer.pivotY = rootH / 2f
+        playerContainer.scaleX = if (rootW > 0 && curW > 0) curW / rootW else 1f
+        playerContainer.scaleY = if (rootH > 0 && curH > 0) curH / rootH else 1f
+        playerContainer.translationX = dp(28).toFloat()
+        playerContainer.translationY = 0f
+
+        playerContainer.animate()
+            .scaleX(1f).scaleY(1f)
+            .translationX(0f).translationY(0f)
+            .setDuration(260)
+            .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
+            .withEndAction {
+                playerContainer.clipToOutline = false
+                playerContainer.background = null
+            }
+            .start()
+    }
 }
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
