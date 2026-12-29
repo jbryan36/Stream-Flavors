@@ -260,48 +260,93 @@ private fun toggleSettingsDrawer(open: Boolean) {
         tvUi.floatingSkipButton.visibility = View.GONE
 
         lp.width = 0
-        lp.weight = 0.62f
+        lp.weight = 0.615f
         lp.setMargins(dp(28), dp(104), dp(22), dp(104))
         playerContainer.layoutParams = lp
 
+        //  rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
         playerContainer.background = GradientDrawable().apply {
             cornerRadius = dp(22).toFloat()
             setColor(Color.BLACK)
         }
         playerContainer.clipToOutline = true
 
-        openMainSettingsMenu() // tu drawer se desliza solo (delay 120 ms)
+        openMainSettingsMenu()
 
         playerShrunk = true
         pendingExpandCommit = false
 
-        // Tamaño final real: 0.80 / (0.80 + 0.38) del ancho, menos márgenes
-        val finalW = rootW * 0.62f - dp(50)
+        val finalW = rootW * 0.615f - dp(50)
         val finalH = rootH - dp(208)
 
         playerContainer.animate().cancel()
         playerContainer.pivotX = 0f
         playerContainer.pivotY = finalH / 2f
-        playerContainer.scaleX = if (finalW > 0 && curW > 0) curW / finalW else 1f
-        playerContainer.scaleY = if (finalH > 0 && curH > 0) curH / finalH else 1f
+
+        // factor ÚNICO en X e Y: nunca se estira
+        val s = if (finalW > 0f && curW > 0f) curW / finalW else 1f
+        playerContainer.scaleX = s
+        playerContainer.scaleY = s
         playerContainer.translationX = -dp(28).toFloat()
         playerContainer.translationY = 0f
 
         playerContainer.animate()
             .scaleX(1f).scaleY(1f)
             .translationX(0f).translationY(0f)
-            .setStartDelay(120) // sincronizado con el show() del drawer
+            .setStartDelay(120)
             .setDuration(260)
-            .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f)) // misma curva que tu drawer
+            .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
             .start()
-        return
-    }
 
-    // --- Cierre ---
-    if (settingsDrawer.isOpen) {
-        // 1ª llamada: el panel se desliza fuera solo; el player se expande
-        // por scale SIN tocar el layout todavía (quedará commiteado al acabar)
-        settingsDrawer.hide()
+    } else {
+        if (settingsDrawer.isOpen) {
+            settingsDrawer.hide()
+
+            if (playerShrunk) {
+                val rootW = rootSplitLayout.width.toFloat()
+                val curW = playerContainer.width.toFloat()
+                val curH = playerContainer.height.toFloat()
+
+                playerShrunk = false
+                pendingExpandCommit = true
+
+                playerContainer.animate().cancel()
+                playerContainer.pivotX = 0f
+                playerContainer.pivotY = curH / 2f
+                playerContainer.scaleX = 1f
+                playerContainer.scaleY = 1f
+                playerContainer.translationX = 0f
+                playerContainer.translationY = 0f
+
+                val s = if (curW > 0f) rootW / curW else 1f
+                playerContainer.animate()
+                    .scaleX(s).scaleY(s)
+                    .translationX(-dp(28).toFloat())
+                    .translationY(0f)
+                    .setDuration(260)
+                    .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
+                    .start()
+            }
+            return
+        }
+
+        if (pendingExpandCommit) {
+            pendingExpandCommit = false
+
+            playerContainer.animate().cancel()
+            lp.width = 0
+            lp.weight = 1f
+            lp.setMargins(0, 0, 0, 0)
+            playerContainer.layoutParams = lp
+
+            playerContainer.scaleX = 1f
+            playerContainer.scaleY = 1f
+            playerContainer.translationX = 0f
+            playerContainer.translationY = 0f
+            playerContainer.clipToOutline = false
+            showControlsWithTimeout(autoHide = true)
+            return
+        }
 
         if (playerShrunk) {
             val rootW = rootSplitLayout.width.toFloat()
@@ -310,84 +355,34 @@ private fun toggleSettingsDrawer(open: Boolean) {
             val curH = playerContainer.height.toFloat()
 
             playerShrunk = false
-            pendingExpandCommit = true
 
+            lp.width = 0
+            lp.weight = 1f
+            lp.setMargins(0, 0, 0, 0)
+            playerContainer.layoutParams = lp
+
+            val s = if (curW > 0f) rootW / curW else 1f
             playerContainer.animate().cancel()
             playerContainer.pivotX = 0f
-            playerContainer.pivotY = curH / 2f
-            playerContainer.scaleX = 1f
-            playerContainer.scaleY = 1f
-            playerContainer.translationX = 0f
+            playerContainer.pivotY = rootH / 2f
+            playerContainer.scaleX = s
+            playerContainer.scaleY = s
+            playerContainer.translationX = dp(28).toFloat()
             playerContainer.translationY = 0f
 
             playerContainer.animate()
-                .scaleX(if (curW > 0) rootW / curW else 1f)
-                .scaleY(if (curH > 0) rootH / curH else 1f)
-                .translationX(-dp(28).toFloat())
-                .translationY(0f)
+                .scaleX(1f).scaleY(1f)
+                .translationX(0f).translationY(0f)
                 .setDuration(260)
                 .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
+                .withEndAction {
+                    playerContainer.clipToOutline = false
+                    showControlsWithTimeout(autoHide = true)
+                }
                 .start()
         }
-        return
     }
-
-    if (pendingExpandCommit) {
-        // 2ª llamada: viene del onClose del drawer, ya es GONE.
-        // Se aplica el layout final y se resetea el scale en el mismo frame:
-        // la posición visual ya era esa, no hay salto.
-        pendingExpandCommit = false
-
-        playerContainer.animate().cancel()
-        lp.width = 0
-        lp.weight = 1f
-        lp.setMargins(0,0,0,0)
-        playerContainer.layoutParams = lp
-
-        playerContainer.scaleX = 1f
-        playerContainer.scaleY = 1f
-        playerContainer.translationX = 0f
-        playerContainer.translationY = 0f
-        playerContainer.clipToOutline = false
-        playerContainer.background = null
-        return
-    }
-
-    if (playerShrunk) {
-        // Cierre iniciado desde el propio drawer (DPAD_LEFT en una card):
-        // su onClose llega aquí con el drawer ya GONE.
-        val rootW = rootSplitLayout.width.toFloat()
-        val rootH = rootSplitLayout.height.toFloat()
-        val curW = playerContainer.width.toFloat()
-        val curH = playerContainer.height.toFloat()
-
-        playerShrunk = false
-
-        lp.width = 0
-        lp.weight = 1f
-        lp.setMargins(0,0,0,0)
-        playerContainer.layoutParams = lp
-
-        playerContainer.animate().cancel()
-        playerContainer.pivotX = 0f
-        playerContainer.pivotY = rootH / 2f
-        playerContainer.scaleX = if (rootW > 0 && curW > 0) curW / rootW else 1f
-        playerContainer.scaleY = if (rootH > 0 && curH > 0) curH / rootH else 1f
-        playerContainer.translationX = dp(28).toFloat()
-        playerContainer.translationY = 0f
-
-        playerContainer.animate()
-            .scaleX(1f).scaleY(1f)
-            .translationX(0f).translationY(0f)
-            .setDuration(260)
-            .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
-            .withEndAction {
-                playerContainer.clipToOutline = false
-                playerContainer.background = null
-            }
-            .start()
-    }
-}
+}   
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
