@@ -251,7 +251,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
 
     val transition = ChangeBounds().apply {
         duration = 260
-        interpolator = FastOutSlowInInterpolator()
+        interpolator = DecelerateInterpolator()
         mpvSurfaceView?.let { excludeTarget(it, true) }
     }
 
