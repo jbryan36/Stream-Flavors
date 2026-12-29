@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.transition.ChangeBounds
 import android.transition.TransitionManager
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -241,39 +242,60 @@ class MpvActivity : ComponentActivity() {
     }
 
     private fun toggleSettingsDrawer(open: Boolean) {
-        val video = playerContainer.getChildAt(0)
-        video.animate().cancel()
-        video.animate()
-            .alpha(0f)
-            .setDuration(100)
-            .withEndAction {
-                val transition = AutoTransition().setDuration(260)
-                TransitionManager.beginDelayedTransition(rootSplitLayout, transition)
-                val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
-                if (open) {
-                    mainHandler.removeCallbacks(hideControlsRunnable)
-                    tvUi.hideControls()
-                    tvUi.floatingSkipButton.visibility = View.GONE
-                    lp.width = 0
-                    lp.weight = 0.615f
-                    lp.setMargins(dp(28), dp(104), dp(22), dp(104))
-                    playerContainer.clipToOutline = true
-                    openMainSettingsMenu()
-                } else {
-                    if (settingsDrawer.isOpen) settingsDrawer.hide()
-                    lp.width = 0
-                    lp.weight = 1f
-                    lp.setMargins(0, 0, 0, 0)
-                    playerContainer.clipToOutline = false
-                    showControlsWithTimeout(autoHide = true)
-                }
-                playerContainer.layoutParams = lp
 
-                // Mostrar el vídeo cuando la superficie ya tiene su tamaño nuevo
-                video.animate().alpha(1f).setStartDelay(300).setDuration(150).start()
-            }
-            .start()
+    // Cancelar cualquier animación de opacidad anterior
+    val video = playerContainer.getChildAt(0)
+    video?.animate()?.cancel()
+    video?.alpha = 1f
+
+    // Animar exclusivamente los cambios del contenedor
+    val transition = ChangeBounds().apply {
+        duration = 260L
+        addTarget(playerContainer)
     }
+
+    TransitionManager.beginDelayedTransition(
+        rootSplitLayout,
+        transition
+    )
+
+    val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
+
+    if (open) {
+        mainHandler.removeCallbacks(hideControlsRunnable)
+        tvUi.hideControls()
+        tvUi.floatingSkipButton.visibility = View.GONE
+
+        lp.width = 0
+        lp.weight = 0.615f
+        lp.setMargins(
+            dp(28),
+            dp(104),
+            dp(22),
+            dp(104)
+        )
+
+        playerContainer.clipToOutline = true
+
+        openMainSettingsMenu()
+
+    } else {
+        if (settingsDrawer.isOpen) {
+            settingsDrawer.hide()
+        }
+
+        lp.width = 0
+        lp.weight = 1f
+        lp.setMargins(0, 0, 0, 0)
+
+        playerContainer.clipToOutline = false
+
+        showControlsWithTimeout(autoHide = true)
+    }
+
+    // Aplicar las nuevas dimensiones
+    playerContainer.layoutParams = lp
+}
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
