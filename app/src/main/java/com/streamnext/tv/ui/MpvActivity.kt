@@ -127,7 +127,7 @@ class MpvActivity : ComponentActivity() {
 
         rootSplitLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(rootBackgroundColor)
         }
 
         playerContainer = FrameLayout(this).apply {
@@ -244,6 +244,8 @@ class MpvActivity : ComponentActivity() {
         })
     }
 
+private val rootBackgroundColor = Color.parseColor("#121316")
+
 private fun toggleSettingsDrawer(open: Boolean) {
     // Cast seguro al SurfaceView de MPV
     val mpvSurfaceView = playerContainer.getChildAt(0) as? SurfaceView
@@ -267,14 +269,14 @@ private fun toggleSettingsDrawer(open: Boolean) {
         tvUi.hideControls()
         tvUi.floatingSkipButton.visibility = View.GONE
         lp.width = 0
-        lp.weight = 0.615f
+        lp.weight = 0.62f
         lp.setMargins(dp(28), dp(104), dp(22), dp(104))
-        rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
+        // rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
         playerContainer.background = GradientDrawable().apply {
             cornerRadius = dp(22).toFloat()
             setColor(Color.BLACK)
         }
-        playerContainer.clipToOutline = true
+        playerContainer.clipToOutline = false
         openMainSettingsMenu()
     } else {
         if (settingsDrawer.isOpen) settingsDrawer.hide()
