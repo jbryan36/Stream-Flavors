@@ -84,17 +84,29 @@ class SingleAddonResolver(
         return baseId
     }
 
-    // Reemplaza httpGet(...) en SingleAddonResolver.kt por esta versión suspend:
-private suspend fun httpGet(urlString: String): String {
-    val (code, body) = PlayerNetwork.getAddonJson(urlString, maxRetries = 2)
-    if (code !in 200..299) {
-        Log.e(TAG, "HTTP $code desde addon -> body=${body.take(200)}")
-        throw AddonHttpException(code, "El addon respondió HTTP $code")
-    }
-    return body
-}
+    private fun httpGet(urlString: String): String {
+        val connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12; Chromecast) AppleWebKit/537.36")
+            setRequestProperty("Accept", "application/json")
+        }
 
-class AddonHttpException(val statusCode: Int, message: String) : IllegalStateException(message)
+        return try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+
+            if (code !in 200..299) {
+                Log.e(TAG, "HTTP $code desde addon -> body=${body.take(200)}")
+                throw IllegalStateException("El addon respondió HTTP $code")
+            }
+            body
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private fun parseStremioStreams(rawJson: String): List<AddonStream> {
         val root = JSONObject(rawJson)
@@ -110,7 +122,6 @@ class AddonHttpException(val statusCode: Int, message: String) : IllegalStateExc
             val description = obj.optString("description").trim()
             val rawTitle = obj.optString("title").trim()
             val hints = obj.optJSONObject("behaviorHints")
-            val headers = extractHeaders(obj, hints)
             val filename = hints?.optString("filename")?.trim().orEmpty()
             val fileIdx = if (obj.has("fileIdx") && !obj.isNull("fileIdx")) obj.optInt("fileIdx", -1).takeIf { it >= 0 } else null
 
@@ -126,8 +137,7 @@ class AddonHttpException(val statusCode: Int, message: String) : IllegalStateExc
                     id = "stremio-$i-${directUrl.hashCode()}",
                     title = title.replace("\n", " · "),
                     quality = quality,
-                    url = directUrl,
-                    headers = headers
+                    url = directUrl
                 )
             )
         }
@@ -145,26 +155,6 @@ class AddonHttpException(val statusCode: Int, message: String) : IllegalStateExc
             else -> "HD"
         }
     }
-
-private fun extractHeaders(obj: JSONObject, hints: JSONObject?): Map<String, String> {
-    val map = LinkedHashMap<String, String>()
-    val sources = listOfNotNull(
-        hints?.optJSONObject("proxyHeaders")?.optJSONObject("request"),
-        hints?.optJSONObject("headers"),
-        obj.optJSONObject("headers")
-    )
-    for (src in sources) {
-        val keys = src.keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            val v = src.optString(k).trim()
-            if (k.isNotBlank() && v.isNotBlank()) {
-                map[k] = v
-            }
-        }
-    }
-    return map
-}
 
     private fun maskToken(url: String): String {
         val idx = url.indexOf("/addon/")
