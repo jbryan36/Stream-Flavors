@@ -43,11 +43,9 @@ class MpvActivity : ComponentActivity() {
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootSplitLayout: LinearLayout
-    private lateinit var videoCard: FrameLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private var engine: MpvPlayerEngine? = null
-    private var videoScale = 1.2f
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -130,11 +128,6 @@ class MpvActivity : ComponentActivity() {
         rootSplitLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(rootBackgroundColor)
-        }
-
-        videoCard = FrameLayout(this).apply {
-            clipChildren = false
-            clipToPadding = false
         }
 
         playerContainer = FrameLayout(this).apply {
@@ -253,13 +246,6 @@ class MpvActivity : ComponentActivity() {
 
 private val rootBackgroundColor = Color.parseColor("#121316")
 
-private fun applyVideoScale(view: View) {
-    view.apply {
-        scaleX = videoScale
-        scaleY = videoScale
-    }
-}
-
 private fun toggleSettingsDrawer(open: Boolean) {
     // Cast seguro al SurfaceView de MPV
     val mpvSurfaceView = playerContainer.getChildAt(0) as? SurfaceView
@@ -282,7 +268,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
         mainHandler.removeCallbacks(hideControlsRunnable)
         tvUi.hideControls()
         tvUi.floatingSkipButton.visibility = View.GONE
-        lp.width = 0
+        lp.width = 1f
         lp.weight = 0.62f
         lp.setMargins(dp(28), dp(104), dp(22), dp(104))
         // rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
@@ -291,6 +277,8 @@ private fun toggleSettingsDrawer(open: Boolean) {
             setColor(Color.TRANSPARENT)
         }
         playerContainer.clipToOutline = true
+        clipChildren = false
+        clipToPadding = false
         openMainSettingsMenu()
     } else {
         if (settingsDrawer.isOpen) settingsDrawer.hide()
@@ -298,6 +286,8 @@ private fun toggleSettingsDrawer(open: Boolean) {
         lp.weight = 0.80f
         lp.setMargins(dp(0), dp(0), dp(0), dp(0))
         playerContainer.clipToOutline = false
+        clipChildren = false
+            clipToPadding = false
     }
     playerContainer.layoutParams = lp
 }
