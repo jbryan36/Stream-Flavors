@@ -15,9 +15,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import android.transition.AutoTransition
-import android.transition.Transition
-import android.transition.TransitionManager
+import androidx.transition.ChangeBounds
+import androidx.transition.TransitionManager
+import android.view.animation.DecelerateInterpolator
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
@@ -247,31 +247,27 @@ class MpvActivity : ComponentActivity() {
 private val rootBackgroundColor = Color.parseColor("#121316")
 
 private fun toggleSettingsDrawer(open: Boolean) {
-    // Cast seguro al SurfaceView de MPV
+private fun toggleSettingsDrawer(open: Boolean) {
     val mpvSurfaceView = playerContainer.getChildAt(0) as? SurfaceView
-    
-    val transition = AutoTransition().apply {
+
+    val transition = ChangeBounds().apply {
         duration = 260
-        // Excluir el SurfaceView específicamente
-        mpvSurfaceView?.holder?.addCallback(object : SurfaceHolder.Callback {
-        override fun surfaceCreated(holder: SurfaceHolder) {}
-        override fun surfaceDestroyed(holder: SurfaceHolder) {}
-        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        }
-    })
+        interpolator = FastOutSlowInInterpolator()
+        mpvSurfaceView?.let { excludeTarget(it, true) }
     }
-   
+
     TransitionManager.beginDelayedTransition(rootSplitLayout, transition)
-    
+
     val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
     if (open) {
         mainHandler.removeCallbacks(hideControlsRunnable)
         tvUi.hideControls()
         tvUi.floatingSkipButton.visibility = View.GONE
+
         lp.width = 0
-        lp.weight = 0.80f
+        lp.weight = 0.62f
         lp.setMargins(dp(28), dp(104), dp(22), dp(104))
-        // rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
+
         playerContainer.background = GradientDrawable().apply {
             cornerRadius = dp(22).toFloat()
             setColor(Color.TRANSPARENT)
@@ -280,11 +276,13 @@ private fun toggleSettingsDrawer(open: Boolean) {
         openMainSettingsMenu()
     } else {
         if (settingsDrawer.isOpen) settingsDrawer.hide()
+
         lp.width = 0
-        lp.weight = 1.2f
-        lp.setMargins(dp(0), dp(-1), dp(0), dp(-1))
+        lp.weight = 1f
+        lp.setMargins(0,0,0,0)
         playerContainer.clipToOutline = false
     }
+
     playerContainer.layoutParams = lp
 }
 
