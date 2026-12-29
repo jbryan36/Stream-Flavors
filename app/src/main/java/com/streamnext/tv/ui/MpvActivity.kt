@@ -43,9 +43,11 @@ class MpvActivity : ComponentActivity() {
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootSplitLayout: LinearLayout
+    private lateinit var videoCard: FrameLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private var engine: MpvPlayerEngine? = null
+    private var videoScale = 1.2f
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -128,6 +130,11 @@ class MpvActivity : ComponentActivity() {
         rootSplitLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(rootBackgroundColor)
+        }
+
+        videoCard = FrameLayout(this).apply {
+            clipChildren = true
+            clipToPadding = true
         }
 
         playerContainer = FrameLayout(this).apply {
@@ -245,6 +252,13 @@ class MpvActivity : ComponentActivity() {
     }
 
 private val rootBackgroundColor = Color.parseColor("#121316")
+
+private fun applyVideoScale(view: View) {
+    view.apply {
+        scaleX = videoScale
+        scaleY = videoScale
+    }
+}
 
 private fun toggleSettingsDrawer(open: Boolean) {
     // Cast seguro al SurfaceView de MPV
