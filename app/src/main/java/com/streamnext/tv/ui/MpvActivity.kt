@@ -276,14 +276,14 @@ private fun toggleSettingsDrawer(open: Boolean) {
             cornerRadius = dp(22).toFloat()
             setColor(Color.BLACK)
         }
-        playerContainer.clipToOutline = false
+        playerContainer.clipToOutline = true
         openMainSettingsMenu()
     } else {
         if (settingsDrawer.isOpen) settingsDrawer.hide()
         lp.width = 0
-        lp.weight = 1f
-        lp.setMargins(0, 0, 0, 0)
-        playerContainer.clipToOutline = false
+        lp.weight = 0.62f
+        lp.setMargins(lp(1), lp(1), lp(1), lp(1))
+        playerContainer.clipToOutline = true
     }
     playerContainer.layoutParams = lp
 }
