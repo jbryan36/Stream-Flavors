@@ -25,8 +25,6 @@ import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.core.view.updateLayoutParams
-import android.support.v4.media.session.MediaSessionCompat
-import android.support.v4.media.session.PlaybackStateCompat
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
