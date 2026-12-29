@@ -121,11 +121,7 @@ class SingleAddonResolver(
             val name = obj.optString("name").trim()
             val description = obj.optString("description").trim()
             val rawTitle = obj.optString("title").trim()
-            val hints = s.optJSONObject("behaviorHints")
-                ?.optJSONObject("proxyHeaders")
-                ?.optJSONObject("request")
-            val headers = mutableMapOf<String, String>()
-            hints?.keys()?.forEach { k -> headers[k] = hints.optString(k) }
+            val hints = obj.optJSONObject("behaviorHints")
             val filename = hints?.optString("filename")?.trim().orEmpty()
             val fileIdx = if (obj.has("fileIdx") && !obj.isNull("fileIdx")) obj.optInt("fileIdx", -1).takeIf { it >= 0 } else null
 
