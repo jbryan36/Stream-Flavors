@@ -138,12 +138,13 @@ class MpvPlayerEngine(
     }
 
     fun selectAudioTrack(trackId: Int) {
-        if (initialized && !released) mpvView.command("set", "aid", trackId.toString())
+        if (initialized && !released) mpvView.mpv.setPropertyInt("aid", trackId)
     }
 
     fun selectSubtitleTrack(trackId: Int?) {
         if (!initialized || released) return
-        mpvView.command("set", "sid", trackId?.toString() ?: "no")
+        if (trackId == null) mpvView.command("set", "sid", "no")
+        else mpvView.mpv.setPropertyInt("sid", trackId)
     }
 
     fun addExternalSubtitle(subUrl: String) {
