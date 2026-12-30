@@ -71,15 +71,7 @@ class OverlayActivity : FragmentActivity() {
         }.getOrNull().orEmpty().ifBlank { "Addon" }
     }
 
-    private val dlResolvers: List<com.streamnext.tv.data.FlavorDlResolver> by lazy {
-        listOf(
-            com.streamnext.tv.data.PrimeDlResolver(this),
-            com.streamnext.tv.data.NetflixDlResolver(this),
-            com.streamnext.tv.data.DisneyDlResolver(this),
-            com.streamnext.tv.data.AppleTvDlResolver(this),
-            com.streamnext.tv.data.HuluDlResolver(this)
-        )
-    }
+    private val primeDlResolver by lazy { com.streamnext.tv.data.PrimeDlResolver(this) }
 
     private val _uiState = MutableStateFlow(StreamUiState())
     val uiState: StateFlow<StreamUiState> = _uiState
@@ -175,8 +167,6 @@ class OverlayActivity : FragmentActivity() {
 
     private fun routeIncomingIntent(incoming: Intent?, isNewIntent: Boolean = false) {
         val dataUri = incoming?.data
-        Log.e("PrimeDlTrace", "0. ENTRADA OVERLAY -> action=${incoming?.action} | data=$dataUri")
-
         if (dataUri == null) {
             if (_uiState.value.sources.isEmpty()) {
                 _uiState.value = StreamUiState(
@@ -196,31 +186,28 @@ class OverlayActivity : FragmentActivity() {
             return
         }
         lastIncomingUri = uriString
-        lastIncomingAtMs = now        
+        lastIncomingAtMs = now
 
-        // PRIMERO: Interceptar enlaces directos de Google TV (Amazon, Netflix, Disney+, Apple TV, Hulu)
-        val activeResolver = dlResolvers.firstOrNull { it.canHandle(dataUri) }
-        if (activeResolver != null) {
+        // 1. Si llega un enlace directo de Amazon / Prime Video (sin companion)
+        if (primeDlResolver.canHandle(dataUri)) {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
-                badgeText = "Resolviendo",
-                statusDetail = "Buscando título en catálogo...",
+                badgeText = "Prime DL",
+                statusDetail = "Resolviendo enlace de Prime Video...",
                 isPlayEnabled = false
             )
             fetchJob?.cancel()
             fetchJob = lifecycleScope.launch {
-                val resolved = activeResolver.resolve(dataUri)
+                val resolved = primeDlResolver.resolve(dataUri)
                 if (resolved == null) {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
                         badgeText = "No encontrado",
-                        statusDetail = "No se pudo resolver: $dataUri",
+                        statusDetail = "No se pudo extraer el título de Amazon.",
                         isPlayEnabled = false
                     )
                     return@launch
                 }
-                val isSeries = resolved.type.equals("series", ignoreCase = true)
-                val cleanImdb = resolved.imdbId.trim().substringBefore(":")
                 val syntheticUri = android.net.Uri.parse("stremio://detail/${resolved.type}/${resolved.imdbId}")
                 val enrichedIntent = Intent(incoming).apply {
                     data = syntheticUri
@@ -231,9 +218,9 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
-        // SEGUNDO: Si no es Amazon, exige stremio://
+        // 2. Respaldo: si llega un enlace stremio:// clásico
         if (!dataUri.scheme.equals("stremio", ignoreCase = true)) {
-            Log.e("PrimeDlTrace", "IGNORADO (no es stremio ni amazon): $dataUri")
+            Log.w(TAG, "Intent ignorado: se esperaba stremio:// o Amazon y llegó data=$dataUri")
             if (_uiState.value.sources.isEmpty()) {
                 _uiState.value = StreamUiState(
                     badgeType = StatusBadgeType.ERROR,
@@ -241,13 +228,13 @@ class OverlayActivity : FragmentActivity() {
                     statusDetail = "Formato no soportado: $dataUri",
                     isPlayEnabled = false
                 )
-            }            
+            }
             return
         }
 
         processStremioUri(dataUri, incoming)
     }
-
+    
     private fun processStremioUri(dataUri: android.net.Uri, incoming: Intent?) {
         val segments = dataUri.pathSegments.orEmpty()
         val mediaType = segments.getOrNull(1)?.lowercase(Locale.ROOT).orEmpty()
