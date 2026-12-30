@@ -2,7 +2,7 @@ package com.streamnext.tv.data
 
 import android.content.Context
 import android.net.Uri
-import com.streamnext.tv.ui.FlavorWebNetwork
+import com.streamnext.tv.data.FlavorWebNetwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
