@@ -1,8 +1,8 @@
 package com.streamnext.tv.data
 
 import android.util.Log
+import okhttp3.HttpUrl
 import org.json.JSONObject
-import java.net.URLEncoder
 import java.util.Locale
 
 object CatalogMatchResolver {
@@ -51,10 +51,7 @@ object CatalogMatchResolver {
         yearHint: String?
     ): CatalogMatch? {
         return try {
-            val encodedQuery = URLEncoder.encode(cleanTitle, "UTF-8")
-            val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
-            val url = "https://themoviedb.org"
-            val tmdbSearchUrl = okhttp3.HttpUrl.Builder()
+            val searchUrl = HttpUrl.Builder()
                 .scheme("https")
                 .host("api.themoviedb.org")
                 .addPathSegments("3/search/multi")
@@ -63,9 +60,8 @@ object CatalogMatchResolver {
                 .addQueryParameter("include_adult", "false")
                 .build()
                 .toString()
-                
-            val body = FlavorWebNetwork.fetchCatalogJson(url) ?: return null
 
+            val body = FlavorWebNetwork.fetchCatalogJson(searchUrl) ?: return null
             val results = JSONObject(body).optJSONArray("results") ?: return null
             if (results.length() == 0) return null
 
@@ -116,9 +112,15 @@ object CatalogMatchResolver {
             val tmdbMedia = chosen.optString("media_type", "movie")
             val tmdbNumericId = chosen.optLong("id", -1L).toString()
 
-            val extBody = FlavorWebNetwork.fetchCatalogJson(
-                "https://themoviedb.org"
-            ) ?: return null
+            val extUrl = HttpUrl.Builder()
+                .scheme("https")
+                .host("api.themoviedb.org")
+                .addPathSegments("3/$tmdbMedia/$tmdbNumericId/external_ids")
+                .addQueryParameter("api_key", apiKey)
+                .build()
+                .toString()
+
+            val extBody = FlavorWebNetwork.fetchCatalogJson(extUrl) ?: return null
             val imdbId = JSONObject(extBody).optString("imdb_id", "").trim()
             if (!imdbId.matches(Regex("""tt\d+"""))) return null
 
@@ -146,15 +148,20 @@ object CatalogMatchResolver {
         } else {
             listOf("movie", "series")
         }
-        val encoded = URLEncoder.encode(cleanTitle, "UTF-8")
 
         for (type in types) {
             try {
-                val url = "https://strem.io"
-                val body = FlavorWebNetwork.fetchCatalogJson(url) ?: continue
+                val cinemetaUrl = HttpUrl.Builder()
+                    .scheme("https")
+                    .host("v3-cinemeta.strem.io")
+                    .addPathSegments("catalog/$type/top")
+                    .addPathSegment("search=$cleanTitle.json")
+                    .build()
+                    .toString()
+
+                val body = FlavorWebNetwork.fetchCatalogJson(cinemetaUrl) ?: continue
                 val metas = JSONObject(body).optJSONArray("metas") ?: continue
 
-                // Priorizar año si existe
                 if (!yearHint.isNullOrBlank()) {
                     for (i in 0 until metas.length()) {
                         val item = metas.optJSONObject(i) ?: continue
@@ -167,7 +174,6 @@ object CatalogMatchResolver {
                     }
                 }
 
-                // Primer resultado válido
                 for (i in 0 until metas.length()) {
                     val item = metas.optJSONObject(i) ?: continue
                     val imdb = item.optString("imdb_id").ifBlank { item.optString("id") }.trim()
