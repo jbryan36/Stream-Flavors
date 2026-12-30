@@ -12,6 +12,7 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import android.util.Log
+import okhttp3.HttpUrl
 
 class DisneyDlResolver(context: Context) : FlavorDlResolver {
     private val appContext = context.applicationContext
