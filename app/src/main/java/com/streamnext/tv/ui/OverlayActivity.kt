@@ -166,6 +166,8 @@ class OverlayActivity : FragmentActivity() {
 
     private fun routeIncomingIntent(incoming: Intent?, isNewIntent: Boolean = false) {
         val dataUri = incoming?.data
+        Log.e("PrimeDlTrace", "0. ENTRADA OVERLAY -> action=${incoming?.action} | data=$dataUri")
+
         if (dataUri == null) {
             if (_uiState.value.sources.isEmpty()) {
                 _uiState.value = StreamUiState(
@@ -178,21 +180,12 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
-        val uriString = dataUri.toString()
-        val now = SystemClock.elapsedRealtime()
-        if (uriString == lastIncomingUri && (now - lastIncomingAtMs) < DEBOUNCE_MS) {
-            Log.d(TAG, "Debounce URI ignorado (${now - lastIncomingAtMs}ms): $uriString")
-            return
-        }
-        lastIncomingUri = uriString
-        lastIncomingAtMs = now
-
-        // 1. Si llega un enlace directo de Amazon / Prime Video (sin companion)
+        // PRIMERO: Interceptar Amazon / Prime Video antes del filtro stremio://
         if (primeDlResolver.canHandle(dataUri)) {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
                 badgeText = "Prime DL",
-                statusDetail = "Resolviendo enlace de Prime Video...",
+                statusDetail = "Resolviendo: $dataUri",
                 isPlayEnabled = false
             )
             fetchJob?.cancel()
@@ -202,32 +195,30 @@ class OverlayActivity : FragmentActivity() {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
                         badgeText = "No encontrado",
-                        statusDetail = "No se pudo extraer el título de Amazon.",
+                        statusDetail = "Fallo con: $dataUri",
                         isPlayEnabled = false
                     )
                     return@launch
                 }
-                val syntheticUri = android.net.Uri.parse("stremio://detail/${resolved.type}/${resolved.imdbId}")
+                val isSeries = resolved.type.equals("series", ignoreCase = true)
+                val cleanImdb = resolved.imdbId.trim().substringBefore(":")
+                val stremioUri = if (isSeries) {
+                    android.net.Uri.parse("stremio:///detail/series/$cleanImdb/$cleanImdb:1:1")
+                } else {
+                    android.net.Uri.parse("stremio:///detail/movie/$cleanImdb")
+                }
                 val enrichedIntent = Intent(incoming).apply {
-                    data = syntheticUri
+                    data = stremioUri
                     putExtra(Intent.EXTRA_TITLE, resolved.title)
                 }
-                processStremioUri(syntheticUri, enrichedIntent)
+                processStremioUri(stremioUri, enrichedIntent)
             }
             return
         }
 
-        // 2. Respaldo: si llega un enlace stremio:// clásico
+        // SEGUNDO: Si no es Amazon, exige stremio://
         if (!dataUri.scheme.equals("stremio", ignoreCase = true)) {
-            Log.w(TAG, "Intent ignorado: se esperaba stremio:// o Amazon y llegó data=$dataUri")
-            if (_uiState.value.sources.isEmpty()) {
-                _uiState.value = StreamUiState(
-                    badgeType = StatusBadgeType.ERROR,
-                    badgeText = "En espera",
-                    statusDetail = "Formato no soportado: $dataUri",
-                    isPlayEnabled = false
-                )
-            }
+            Log.e("PrimeDlTrace", "IGNORADO (no es stremio ni amazon): $dataUri")
             return
         }
 
