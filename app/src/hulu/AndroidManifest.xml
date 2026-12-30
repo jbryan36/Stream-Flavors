@@ -4,24 +4,27 @@
         <activity
             android:name=".ui.OverlayActivity">
     
+            <!-- Enlaces web de Hulu Japón (happyon.jp / hulu.jp) y US -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:scheme="http" />
+                <data android:host="www.happyon.jp" />
+                <data android:host="happyon.jp" />
                 <data android:host="www.hulu.jp" />
                 <data android:host="hulu.jp" />
                 <data android:host="https://hulu.com" />
             </intent-filter>
 
-            <!-- Deep links nativos que envía Google TV -->
+            <!-- Deep links nativos -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="hulu" />
-                <data android:scheme="hulu" />
+                <data android:scheme="happyon" />
             </intent-filter>
           
         </activity>
