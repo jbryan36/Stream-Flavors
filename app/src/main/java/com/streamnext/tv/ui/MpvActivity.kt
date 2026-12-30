@@ -384,7 +384,7 @@ private fun animateHole(
 
     holeAnim?.cancel()
     holeAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 260
+        duration = 320
         startDelay = if (open) 120 else 0
         interpolator = if (open) PathInterpolator(0.2f, 0f, 0f, 1f)
                        else PathInterpolator(0.4f, 0f, 0.2f, 1f)
