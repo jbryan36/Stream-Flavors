@@ -82,4 +82,24 @@ object FlavorWebNetwork {
                 null
             }
         }
+
+    suspend fun searchFreeWeb(query: String): String? =
+        withContext(Dispatchers.IO) {
+            try {
+                val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
+                val url = "https://duckduckgo.com"
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", WEB_USER_AGENT)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9,ja;q=0.8")
+                    .build()
+
+                webClient.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) response.body?.string() else null
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
 }
