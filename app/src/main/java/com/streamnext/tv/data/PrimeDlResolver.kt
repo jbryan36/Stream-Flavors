@@ -34,7 +34,7 @@ class PrimeDlResolver(context: Context) {
         }
 
         // 2. Descarga HTML de Amazon (watch.amazon.co.jp / amazon.co.jp / amazon.com)
-        val html = fetchHtml(webUrl) ?: return@withContext null
+        val html = FlavorWebNetwork.fetchHtml(webUrl) ?: return@withContext null
         val meta = extractAmazonMetadata(html) ?: return@withContext null
 
         // 3. Resolución a IMDb ID mediante Cinemeta usando Título + Año
@@ -131,39 +131,36 @@ class PrimeDlResolver(context: Context) {
         return AmazonHtmlMeta(title = cleanTitle, year = year, isSeries = isSeries)
     }
 
-    private fun searchCinemeta(title: String, type: String, expectedYear: String?): String? {
-        return try {
-            val encoded = URLEncoder.encode(title, "UTF-8")
-            val url = "https://strem.io"
-            val request = Request.Builder().url(url).build()
+    //private fun searchCinemeta(title: String, type: String, expectedYear: String?): String? {
+        //return try {
+           // val encoded = URLEncoder.encode(title, "UTF-8")
+          //  val url = "https://strem.io"
+          //  val request = Request.Builder().url(url).build()
 
-            FlavorWebNetwork.addonClient.newCall(request).execute().use { res ->
-                val body = res.body?.string() ?: return null
-                val metas = JSONObject(body).optJSONArray("metas") ?: return null
-                if (metas.length() == 0) return null
+          //  FlavorWebNetwork.addonClient.newCall(request).execute().use { res ->
+              //  val body = res.body?.string() ?: return null
+              //  val metas = JSONObject(body).optJSONArray("metas") ?: return null
+              //  if (metas.length() == 0) return null
 
                 // Si tenemos año (ej. 2018), priorizamos coincidencia exacta de año
-                if (!expectedYear.isNullOrBlank()) {
-                    for (i in 0 until metas.length()) {
-                        val item = metas.getJSONObject(i)
-                        val releaseInfo = item.optString("releaseInfo")
-                        val imdb = item.optString("imdb_id")
-                        if (imdb.startsWith("tt") && releaseInfo.contains(expectedYear)) {
-                            return imdb
-                        }
-                    }
-                }
+              //  if (!expectedYear.isNullOrBlank()) {
+                  //  for (i in 0 until metas.length()) {
+                      //  val item = metas.getJSONObject(i)
+                     //   val releaseInfo = item.optString("releaseInfo")
+                     //   val imdb = item.optString("imdb_id")
+                     //   if (imdb.startsWith("tt") && releaseInfo.contains(expectedYear)) {
+                    //        return imdb
+                     //   }
+                   // }
+             //   }
 
                 // Si no hubo match por año, devuelve el primer resultado válido
-                metas.getJSONObject(0).optString("imdb_id").takeIf { it.startsWith("tt") }
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-// 1. Para bajar la web de Amazon:
-val html = FlavorWebNetwork.fetchHtml(webUrl) ?: return@withContext null
+             //   metas.getJSONObject(0).optString("imdb_id").takeIf { it.startsWith("tt") }
+          //  }
+      //  } catch (_: Exception) {
+         //   null
+       // }
+   // }
 
 // 2. Para consultar Cinemeta:
 private suspend fun searchCinemeta(title: String, type: String, expectedYear: String?): String? {
