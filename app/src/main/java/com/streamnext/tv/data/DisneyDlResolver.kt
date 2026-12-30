@@ -5,8 +5,13 @@ import android.net.Uri
 import android.text.Html
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+import android.util.Log
 
 class DisneyDlResolver(context: Context) : FlavorDlResolver {
     private val appContext = context.applicationContext
