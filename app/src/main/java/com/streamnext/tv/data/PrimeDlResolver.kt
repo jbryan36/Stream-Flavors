@@ -186,9 +186,11 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
         if (cleanTitle.isBlank()) return null
 
         val year = Regex("""IMDb\s+\d+(?:\.\d+)?/10\s+(\d{4})""").find(html)?.groupValues?.getOrNull(1)
-        val isSeries = html.contains("\"@type\":\"TVSeries\"", ignoreCase = true) ||
+        val isSeries = html.contains("\"@type\":\"TVSeries\"", ignoreCase = true)  ||
             html.contains("\"entityType\":\"TV Show\"", ignoreCase = true) ||
-            html.contains("content=\"video.tv_show\"", ignoreCase = true)
+            html.contains("content=\"video.tv_show\"", ignoreCase = true) ||
+            html.contains("Season 1", ignoreCase = true) ||
+            html.contains("シーズン1")
 
         return AmazonHtmlMeta(title = cleanTitle, year = year, isSeries = isSeries)
     }
@@ -202,7 +204,32 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
             .trim()
     }
 
-    private fun serialize(item: DlResolvedMedia): String =
+    private suspend fun searchCinemeta(title: String, type: String, expectedYear: String?): String? {
+        val encoded = URLEncoder.encode(title, "UTF-8")
+        val url = "https://strem.io"
+        val body = FlavorWebNetwork.fetchCatalogJson(url) ?: return null
+
+        return try {
+            val metas = JSONObject(body).optJSONArray("metas") ?: return null
+            if (metas.length() == 0) return null
+
+            if (!expectedYear.isNullOrBlank()) {
+                for (i in 0 until metas.length()) {
+                    val item = metas.getJSONObject(i)
+                    val releaseInfo = item.optString("releaseInfo")
+                    val imdb = item.optString("imdb_id")
+                    if (imdb.startsWith("tt") && releaseInfo.contains(expectedYear)) {
+                        return imdb
+                    }
+                }
+            }
+            metas.getJSONObject(0).optString("imdb_id").takeIf { it.startsWith("tt") }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun serialize(item: PrimeResolved): String =
         JSONObject().apply {
             put("imdbId", item.imdbId)
             put("type", item.type)
