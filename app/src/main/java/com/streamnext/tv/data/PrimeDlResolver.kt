@@ -16,7 +16,8 @@ class PrimeDlResolver(context: Context) {
         val type: String, // "movie" o "series"
         val title: String
     )
-
+    
+    private val appContext = context.applicationContext
     private val cache = context.getSharedPreferences("prime_dl_cache", Context.MODE_PRIVATE)
 
     fun canHandle(uri: Uri): Boolean {
@@ -67,23 +68,35 @@ class PrimeDlResolver(context: Context) {
 
         Log.i(TAG, "4. TÍTULO LIMPIO -> title='${finalMeta.title}' year=${finalMeta.year} isSeries=${finalMeta.isSeries}")
 
-        // 4. Resolución a IMDb ID mediante Cinemeta / TMDb
-        val type = if (finalMeta.isSeries) "series" else "movie"
-        val imdbId = searchCinemeta(finalMeta.title, type, finalMeta.year)
-        if (imdbId == null) {
+        // 4. Lee la API key de TMDb desde WatchNextConfigReader y resuelve el ttXXXXXXX
+        val config = WatchNextConfigReader.readConfig(
+            context = appContext,
+            fallbackTmdbKey = "",
+            fallbackAddonUrl = ""
+        )
+
+        val hintType = if (finalMeta.isSeries) "series" else "movie"
+        val match = CatalogMatchResolver.resolveToImdb(
+            apiKey = config.tmdbKey,
+            rawTitle = finalMeta.title,
+            hintType = hintType,
+            yearHint = finalMeta.year
+        )
+
+        if (match == null) {
             Log.e(TAG, "5. FALLO: No se encontró ttXXXXXXX para '${finalMeta.title}'")
             return@withContext null
         }
 
         val result = PrimeResolved(
-            imdbId = imdbId,
-            type = type,
-            title = finalMeta.title
+            imdbId = match.imdbId,
+            type = match.mediaType,
+            title = match.title
         )
 
         cache.edit().putString(parsed.cacheKey, serialize(result)).apply()
         Log.i(TAG, "5. ÉXITO -> Guardado en caché: ${parsed.cacheKey} -> $result")
-        result // <-- Este es el retorno real de withContext
+        result
     }
 
     private data class ParsedAmazonLink(
