@@ -70,7 +70,15 @@ class OverlayActivity : FragmentActivity() {
         }.getOrNull().orEmpty().ifBlank { "Addon" }
     }
 
-    private val primeDlResolver by lazy { com.streamnext.tv.data.PrimeDlResolver(this) }
+    private val dlResolvers: List<com.streamnext.tv.data.FlavorDlResolver> by lazy {
+        listOf(
+            com.streamnext.tv.data.PrimeDlResolver(this),
+            com.streamnext.tv.data.NetflixDlResolver(this),
+            com.streamnext.tv.data.DisneyDlResolver(this),
+            com.streamnext.tv.data.AppleTvDlResolver(this),
+            com.streamnext.tv.data.HuluDlResolver(this)
+        )
+    }
 
     private val _uiState = MutableStateFlow(StreamUiState())
     val uiState: StateFlow<StreamUiState> = _uiState
@@ -180,22 +188,23 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
-        // PRIMERO: Interceptar Amazon / Prime Video antes del filtro stremio://
-        if (primeDlResolver.canHandle(dataUri)) {
+        // PRIMERO: Interceptar enlaces directos de Google TV (Amazon, Netflix, Disney+, Apple TV, Hulu)
+        val activeResolver = dlResolvers.firstOrNull { it.canHandle(dataUri) }
+        if (activeResolver != null) {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
-                badgeText = "Prime DL",
-                statusDetail = "Resolviendo: $dataUri",
+                badgeText = "Resolviendo",
+                statusDetail = "Buscando título en catálogo...",
                 isPlayEnabled = false
             )
             fetchJob?.cancel()
             fetchJob = lifecycleScope.launch {
-                val resolved = primeDlResolver.resolve(dataUri)
+                val resolved = activeResolver.resolve(dataUri)
                 if (resolved == null) {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
                         badgeText = "No encontrado",
-                        statusDetail = "Fallo con: $dataUri",
+                        statusDetail = "No se pudo resolver: $dataUri",
                         isPlayEnabled = false
                     )
                     return@launch
