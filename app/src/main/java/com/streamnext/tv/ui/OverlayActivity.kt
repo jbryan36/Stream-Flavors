@@ -189,6 +189,15 @@ class OverlayActivity : FragmentActivity() {
             return
         }
 
+        val uriString = dataUri.toString()
+        val now = SystemClock.elapsedRealtime()
+        if (uriString == lastIncomingUri && (now - lastIncomingAtMs) < DEBOUNCE_MS) {
+            Log.d(TAG, "Debounce URI ignorado (${now - lastIncomingAtMs}ms): $uriString")
+            return
+        }
+        lastIncomingUri = uriString
+        lastIncomingAtMs = now        
+
         // PRIMERO: Interceptar enlaces directos de Google TV (Amazon, Netflix, Disney+, Apple TV, Hulu)
         val activeResolver = dlResolvers.firstOrNull { it.canHandle(dataUri) }
         if (activeResolver != null) {
@@ -212,16 +221,12 @@ class OverlayActivity : FragmentActivity() {
                 }
                 val isSeries = resolved.type.equals("series", ignoreCase = true)
                 val cleanImdb = resolved.imdbId.trim().substringBefore(":")
-                val stremioUri = if (isSeries) {
-                    android.net.Uri.parse("stremio:///detail/series/$cleanImdb/$cleanImdb:1:1")
-                } else {
-                    android.net.Uri.parse("stremio:///detail/movie/$cleanImdb")
-                }
+                val syntheticUri = android.net.Uri.parse("stremio://detail/${resolved.type}/${resolved.imdbId}")
                 val enrichedIntent = Intent(incoming).apply {
-                    data = stremioUri
+                    data = syntheticUri
                     putExtra(Intent.EXTRA_TITLE, resolved.title)
                 }
-                processStremioUri(stremioUri, enrichedIntent)
+                processStremioUri(syntheticUri, enrichedIntent)
             }
             return
         }
@@ -229,6 +234,14 @@ class OverlayActivity : FragmentActivity() {
         // SEGUNDO: Si no es Amazon, exige stremio://
         if (!dataUri.scheme.equals("stremio", ignoreCase = true)) {
             Log.e("PrimeDlTrace", "IGNORADO (no es stremio ni amazon): $dataUri")
+            if (_uiState.value.sources.isEmpty()) {
+                _uiState.value = StreamUiState(
+                    badgeType = StatusBadgeType.ERROR,
+                    badgeText = "En espera",
+                    statusDetail = "Formato no soportado: $dataUri",
+                    isPlayEnabled = false
+                )
+            }            
             return
         }
 
