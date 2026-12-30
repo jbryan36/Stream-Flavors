@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <activity android:name=".ui.OverlayActivity"
+        <activity android:name=".ui.OverlayActivity">
             
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -12,6 +12,7 @@
                 <data android:host="https://netflix.com" />
                 <data android:host="netflix.com" />
             </intent-filter>
+            
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
