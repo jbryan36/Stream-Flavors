@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://android.com">
+    <application>
+        <activity
+            android:name=".ui.OverlayActivity"
+            android:exported="true"
+            android:launchMode="singleTask">
+
+            <!-- Enlaces web de Prime Video y Amazon -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="https://primevideo.com" />
+                <data android:host="https://primevideo.com" />
+                <data android:host="primevideo.com" />
+                <data android:host="https://amazon.com" />
+                <data android:host="www.amazon.co.jp" />
+            </intent-filter>
+
+            <!-- Deep links nativos que envía Google TV -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="primevideo" />
+                <data android:scheme="amzn" />
+            </intent-filter>
+
+        </activity>
+    </application>
+</manifest>
