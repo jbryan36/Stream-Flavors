@@ -54,6 +54,16 @@ object CatalogMatchResolver {
             val encodedQuery = URLEncoder.encode(cleanTitle, "UTF-8")
             val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
             val url = "https://themoviedb.org"
+            val tmdbSearchUrl = okhttp3.HttpUrl.Builder()
+                .scheme("https")
+                .host("api.themoviedb.org")
+                .addPathSegments("3/search/multi")
+                .addQueryParameter("api_key", apiKey)
+                .addQueryParameter("query", cleanTitle)
+                .addQueryParameter("include_adult", "false")
+                .build()
+                .toString()
+                
             val body = FlavorWebNetwork.fetchCatalogJson(url) ?: return null
 
             val results = JSONObject(body).optJSONArray("results") ?: return null
