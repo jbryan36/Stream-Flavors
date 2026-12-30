@@ -196,7 +196,8 @@ class PrimeDlResolver(context: Context) {
         if (cleanTitle.isBlank()) return null
 
         val year = Regex("""IMDb\s+\d+(?:\.\d+)?/10\s+(\d{4})""").find(html)?.groupValues?.getOrNull(1)
-        val isSeries = html.contains("TVSeries", ignoreCase = true) ||
+        val isSeries = html.contains("\"@type\":\"TVSeries\"", ignoreCase = true)  ||
+            html.contains("\"entityType\":\"TV Show\"", ignoreCase = true) ||
             html.contains("content=\"video.tv_show\"", ignoreCase = true) ||
             html.contains("Season 1", ignoreCase = true) ||
             html.contains("シーズン1")
