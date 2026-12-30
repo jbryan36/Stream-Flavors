@@ -28,12 +28,12 @@ class PrimeDlResolver(context: Context) {
     suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
         val (webUrl, cacheKey) = normalizeAmazonUri(rawUri) ?: return@withContext null
 
-        // 1. Índice local (0 ms si ya se resolvió antes)
+        // 1. Consulta instantánea en índice local (0 ms)
         cache.getString(cacheKey, null)?.let { saved ->
             return@withContext deserialize(saved)
         }
 
-        // 2. Descarga HTML ligero con OkHttp desde amazon.co.jp / amazon.com
+        // 2. Descarga HTML ligero directamente desde watch.amazon.co.jp / https://amazon.com
         val html = fetchHtml(webUrl) ?: return@withContext null
         val (cleanTitle, isSeries) = extractTitleAndType(html) ?: return@withContext null
 
@@ -58,8 +58,8 @@ class PrimeDlResolver(context: Context) {
         val path = uri.path.orEmpty()
         val full = uri.toString()
 
-        val baseDomain = if (host.endsWith(".co.jp")) {
-            "https://amazon.co.jp"
+        val watchDomain = if (host.endsWith(".co.jp")) {
+            "https://watch.amazon.co.jp"
         } else {
             "https://amazon.com"
         }
@@ -70,9 +70,9 @@ class PrimeDlResolver(context: Context) {
 
         val id = gti ?: asin
         val webUrl = when {
-            gti != null -> "$baseDomain/gp/video/detail?gti=$gti"
-            asin != null -> "$baseDomain/gp/video/detail/$asin"
-            scheme.startsWith("http") -> full
+            scheme.startsWith("http") -> full // Usa la URL exacta de watch.amazon.co.jp que envió Google TV
+            gti != null -> "$watchDomain/detail?gti=$gti"
+            asin != null -> "$watchDomain/detail/$asin"
             else -> return null
         }
 
