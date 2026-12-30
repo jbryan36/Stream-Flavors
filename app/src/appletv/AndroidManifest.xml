@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://android.com">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <activity
             android:name=".ui.PlayerActivity"
@@ -12,6 +12,16 @@
                 <data android:scheme="http" />
                 <data android:host="https://apple.com" />
             </intent-filter>
+
+            <!-- Deep links nativos que envía el launcher de Google TV -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="appletv+" />
+                <data android:scheme="appletvplus" />
+            </intent-filter>
+
         </activity>
     </application>
 </manifest>
