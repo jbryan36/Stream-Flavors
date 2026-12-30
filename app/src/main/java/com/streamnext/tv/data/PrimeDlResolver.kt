@@ -2,6 +2,7 @@ package com.streamnext.tv.data
 
 import android.content.Context
 import android.net.Uri
+import android.text.Html
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -24,31 +25,42 @@ class PrimeDlResolver(context: Context) {
     }
 
     suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
-        val (webUrl, cacheKey) = normalizeAmazonUri(rawUri) ?: return@withContext null
+        val parsed = normalizeAmazonUri(rawUri) ?: return@withContext null
 
-        // 1. Índice local (0 ms si ya se resolvió antes)
-        cache.getString(cacheKey, null)?.let { saved ->
+        // 1. Consulta instantánea en índice local (0 ms si ya se resolvió antes)
+        cache.getString(parsed.cacheKey, null)?.let { saved ->
             return@withContext deserialize(saved)
         }
 
-        // 2. Descarga HTML de Amazon usando FlavorWebNetwork
-        val html = FlavorWebNetwork.fetchHtml(webUrl) ?: return@withContext null
-        val meta = extractAmazonMetadata(html) ?: return@withContext null
+        // 2. Vía A: Intenta extraer directo del HTML de Amazon
+        val directMeta = FlavorWebNetwork.fetchHtml(parsed.webUrl)
+            ?.let { extractAmazonMetadata(it) }
 
-        // 3. Resolución a IMDb ID mediante Cinemeta usando Título + Año
-        val type = if (meta.isSeries) "series" else "movie"
-        val imdbId = searchCinemeta(meta.title, type, meta.year) ?: return@withContext null
+        // 3. Vía B (Respaldo libre): Si Amazon bloqueó OkHttp, busca el ID en DuckDuckGo HTML
+        val finalMeta = directMeta
+            ?: parsed.rawId?.let { resolveViaFreeSearch(it) }
+            ?: return@withContext null
+
+        // 4. Resolución a IMDb ID mediante Cinemeta
+        val type = if (finalMeta.isSeries) "series" else "movie"
+        val imdbId = searchCinemeta(finalMeta.title, type, finalMeta.year) ?: return@withContext null
 
         val result = PrimeResolved(
             imdbId = imdbId,
             type = type,
-            title = meta.title
+            title = finalMeta.title
         )
 
-        // 4. Guarda en índice local para futuras aperturas instantáneas
-        cache.edit().putString(cacheKey, serialize(result)).apply()
+        // 5. Guarda en índice local para futuras aperturas instantáneas
+        cache.edit().putString(parsed.cacheKey, serialize(result)).apply()
         result
     }
+
+    private data class ParsedAmazonLink(
+        val webUrl: String,
+        val cacheKey: String,
+        val rawId: String?
+    )
 
     private data class AmazonHtmlMeta(
         val title: String,
@@ -56,7 +68,7 @@ class PrimeDlResolver(context: Context) {
         val isSeries: Boolean
     )
 
-    private fun normalizeAmazonUri(uri: Uri): Pair<String, String>? {
+    private fun normalizeAmazonUri(uri: Uri): ParsedAmazonLink? {
         val scheme = uri.scheme?.lowercase().orEmpty()
         val host = uri.host?.lowercase().orEmpty()
         val path = uri.path.orEmpty()
@@ -81,7 +93,22 @@ class PrimeDlResolver(context: Context) {
         }
 
         val cacheKey = "prime:${id ?: path}"
-        return webUrl to cacheKey
+        return ParsedAmazonLink(webUrl = webUrl, cacheKey = cacheKey, rawId = id)
+    }
+
+    private suspend fun resolveViaFreeSearch(id: String): AmazonHtmlMeta? {
+        val searchHtml = FlavorWebNetwork.searchFreeWeb("prime video $id") ?: return null
+        val snippetTitle = Regex(
+            """<a[^>]+class=["']result__a["'][^>]*>(.*?)</a>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        ).find(searchHtml)?.groupValues?.getOrNull(1) ?: return null
+
+        val decoded = Html.fromHtml(snippetTitle, Html.FROM_HTML_MODE_LEGACY).toString()
+        val clean = cleanAmazonTitle(decoded)
+        if (clean.isBlank()) return null
+
+        val isSeries = decoded.contains("Season", ignoreCase = true) || decoded.contains("シーズン")
+        return AmazonHtmlMeta(title = clean, year = null, isSeries = isSeries)
     }
 
     private fun extractAmazonMetadata(html: String): AmazonHtmlMeta? {
@@ -93,23 +120,26 @@ class PrimeDlResolver(context: Context) {
                 .find(html)?.groupValues?.getOrNull(1)
             ?: return null
 
-        val cleanTitle = rawTitle
-            .replace(Regex("""^(Watch|Ver|Amazon\.co\.jp:\s*|Amazon\.com:\s*)""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""を観る\s*\|.*$"""), "")
-            .replace(Regex("""\s*[(（](字幕版|吹替版|字幕／吹替|4K UHD|HD|Standard|Bonus X-Ray Edition)[)）]""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s*[-|•:]\s*(Prime Video|Amazon\.com|Amazon\.co\.jp|Movies & TV).*$""", RegexOption.IGNORE_CASE), "")
-            .trim()
-
+        val decoded = Html.fromHtml(rawTitle, Html.FROM_HTML_MODE_LEGACY).toString()
+        val cleanTitle = cleanAmazonTitle(decoded)
         if (cleanTitle.isBlank()) return null
 
         val year = Regex("""IMDb\s+\d+(?:\.\d+)?/10\s+(\d{4})""").find(html)?.groupValues?.getOrNull(1)
-
         val isSeries = html.contains("TVSeries", ignoreCase = true) ||
             html.contains("""content="video.tv_show"""", ignoreCase = true) ||
             html.contains("Season 1", ignoreCase = true) ||
             html.contains("シーズン1")
 
         return AmazonHtmlMeta(title = cleanTitle, year = year, isSeries = isSeries)
+    }
+
+    private fun cleanAmazonTitle(raw: String): String {
+        return raw
+            .replace(Regex("""^(Watch|Ver|Amazon\.co\.jp:\s*|Amazon\.com:\s*)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""を観る\s*\|.*$"""), "")
+            .replace(Regex("""\s*[(（](字幕版|吹替版|字幕／吹替|4K UHD|HD|Standard|Bonus X-Ray Edition)[)）]""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*[-|•:]\s*(Prime Video|Amazon\.com|Amazon\.co\.jp|Movies & TV).*$""", RegexOption.IGNORE_CASE), "")
+            .trim()
     }
 
     private suspend fun searchCinemeta(title: String, type: String, expectedYear: String?): String? {
