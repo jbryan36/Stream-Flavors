@@ -30,39 +30,7 @@ class PrimeDlResolver(context: Context) {
     }
     
     suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
-        val parsed = normalizeAmazonUri(rawUri) ?: return@withContext null
         Log.i(TAG, "1. RAW_URI recibido: $rawUri")
-
-        // 1. Consulta instantánea en índice local (0 ms si ya se resolvió antes)
-        cache.getString(parsed.cacheKey, null)?.let { saved ->
-            return@withContext deserialize(saved)
-        }
-
-        // 2. Vía A: Intenta extraer directo del HTML de Amazon
-        val directMeta = FlavorWebNetwork.fetchHtml(parsed.webUrl)
-            ?.let { extractAmazonMetadata(it) }
-
-        // 3. Vía B (Respaldo libre): Si Amazon bloqueó OkHttp, busca el ID en DuckDuckGo HTML
-        val finalMeta = directMeta
-            ?: parsed.rawId?.let { resolveViaFreeSearch(it) }
-            ?: return@withContext null
-
-        // 4. Resolución a IMDb ID mediante Cinemeta
-        val type = if (finalMeta.isSeries) "series" else "movie"
-        val imdbId = searchCinemeta(finalMeta.title, type, finalMeta.year) ?: return@withContext null
-
-        val result = PrimeResolved(
-            imdbId = imdbId,
-            type = type,
-            title = finalMeta.title
-        )
-
-        // 5. Guarda en índice local para futuras aperturas instantáneas
-        cache.edit().putString(parsed.cacheKey, serialize(result)).apply()
-        result
-
-    //suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
-        //Log.i(TAG, "1. RAW_URI recibido: $rawUri")
 
         val parsed = normalizeAmazonUri(rawUri)
         if (parsed == null) {
