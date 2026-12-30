@@ -115,8 +115,8 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
         val full = uri.toString()
 
         val isJapan = host.endsWith(".co.jp")
-        val watchDomain = if (isJapan) "https://amazon.co.jp" else "https://amazon.com"
-        val amazonDomain = if (isJapan) "https://amazon.co.jp" else "https://amazon.com"
+        val watchDomain = if (isJapan) "watch.amazon.co.jp" else "https://amazon.com"
+        val amazonDomain = if (isJapan) "www.amazon.co.jp" else "https://amazon.com"
 
         val gti = uri.getQueryParameter("gti")
             ?: Regex("""(amzn1\.dv\.gti\.[a-zA-Z0-9-]+)""").find(full)?.groupValues?.getOrNull(1)
