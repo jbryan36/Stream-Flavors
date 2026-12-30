@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URLEncoder
+import android.util.Log
 
 class PrimeDlResolver(context: Context) {
 
@@ -24,8 +25,13 @@ class PrimeDlResolver(context: Context) {
         return scheme in listOf("primevideo", "amzn") || host.contains("amazon")
     }
 
+    companion object {
+        private const val TAG = "PrimeDlTrace"
+    }
+    
     suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
         val parsed = normalizeAmazonUri(rawUri) ?: return@withContext null
+        Log.i(TAG, "1. RAW_URI recibido: $rawUri")
 
         // 1. Consulta instantánea en índice local (0 ms si ya se resolvió antes)
         cache.getString(parsed.cacheKey, null)?.let { saved ->
@@ -54,6 +60,46 @@ class PrimeDlResolver(context: Context) {
         // 5. Guarda en índice local para futuras aperturas instantáneas
         cache.edit().putString(parsed.cacheKey, serialize(result)).apply()
         result
+
+    //suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
+        //Log.i(TAG, "1. RAW_URI recibido: $rawUri")
+
+        val parsed = normalizeAmazonUri(rawUri)
+        if (parsed == null) {
+            Log.e(TAG, "2. ERROR: normalizeAmazonUri devolvió null para $rawUri")
+            return@withContext null
+        }
+        Log.i(TAG, "2. EXTRAÍDO -> rawId=${parsed.rawId} | cacheKey=${parsed.cacheKey} | webUrl=${parsed.webUrl}")
+
+        // 1. Consulta en índice local
+        cache.getString(parsed.cacheKey, null)?.let { saved ->
+            Log.i(TAG, "3. CACHE HIT (0 ms) -> $saved")
+            return@withContext deserialize(saved)
+        }
+
+        // 2. Vía A: HTML directo de Amazon
+        val html = FlavorWebNetwork.fetchHtml(parsed.webUrl)
+        Log.d(TAG, "3A. Amazon HTML length=${html?.length ?: 0}")
+        val directMeta = html?.let { extractAmazonMetadata(it) }
+        Log.d(TAG, "3A. DirectMeta=$directMeta")
+
+        // 3. Vía B: Buscador libre (DuckDuckGo HTML)
+        val finalMeta = if (directMeta != null) {
+            directMeta
+        } else {
+            val searchMeta = parsed.rawId?.let { resolveViaFreeSearch(it) }
+            Log.d(TAG, "3B. SearchMeta (DuckDuckGo)=$searchMeta")
+            searchMeta
+        }
+
+        if (finalMeta == null) {
+            Log.e(TAG, "4. FALLO: No se pudo sacar título ni por Amazon directo ni por buscador (rawId=${parsed.rawId})")
+            return@withContext null
+        }
+
+        Log.i(TAG, "4. TÍTULO LIMPIO -> title='${finalMeta.title}' year=${finalMeta.year} isSeries=${finalMeta.isSeries}")
+        // ... sigue tu búsqueda en TMDb / Cinemeta y guardado en caché ...
+    }
     }
 
     private data class ParsedAmazonLink(
