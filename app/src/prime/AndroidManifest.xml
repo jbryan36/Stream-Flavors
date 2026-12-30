@@ -11,9 +11,9 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:scheme="http" />
-                <data android:host="https://primevideo.com" />
-                <data android:host="https://primevideo.com" />
-                <data android:host="primevideo.com" />
+                <data android:host="https://watch.amazon.co.jp" />
+                <data android:host="https://watch.amazon.com" />
+                <data android:host="Amazon.com/primevideo" />
                 <data android:host="https://amazon.com" />
                 <data android:host="www.amazon.co.jp" />
             </intent-filter>
