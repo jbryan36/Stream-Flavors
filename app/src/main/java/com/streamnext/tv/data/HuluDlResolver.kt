@@ -36,13 +36,8 @@ class HuluDlResolver(context: Context) : FlavorDlResolver {
             return@withContext DlResolvedMedia(o.getString("imdbId"), o.getString("type"), o.getString("title"))
         }
 
-        val webUrl = if (rawUri.scheme.equals("hulu", ignoreCase = true)) {
-            HttpUrl.Builder()
-                .scheme("https")
-                .host("www.hulu.jp")
-                .addPathSegments(path.trimStart('/'))
-                .build()
-                .toString()
+        val webUrl = if (rawUri.scheme.equals("hulu", true) || rawUri.scheme.equals("happyon", true)) {
+            "https://hulu.jp{path.trimStart('/')}"
         } else {
             rawUri.toString()
         }
