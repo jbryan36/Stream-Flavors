@@ -99,26 +99,25 @@ class PrimeDlResolver(context: Context) {
     )
 
     private fun normalizeAmazonUri(uri: Uri): ParsedAmazonLink? {
-        val scheme = uri.scheme?.lowercase().orEmpty()
         val host = uri.host?.lowercase().orEmpty()
         val path = uri.path.orEmpty()
         val full = uri.toString()
 
-        val baseDomain = if (host.endsWith(".co.jp")) {
-            "https://amazon.co.jp"
-        } else {
-            "https://amazon.com"
-        }
+        val isJapan = host.endsWith(".co.jp")
+        val watchDomain = if (isJapan) "https://watch.amazon.co.jp" else "https://amazon.com"
+        val amazonDomain = if (isJapan) "https://www.amazon.co.jp" else "https://amazon.com"
 
         val gti = uri.getQueryParameter("gti")
             ?: Regex("""(amzn1\.dv\.gti\.[a-zA-Z0-9-]+)""").find(full)?.groupValues?.getOrNull(1)
         val asin = Regex("""/(?:detail|dp|gp/video/detail|watch)/([A-Z0-9]{10})""").find(path)?.groupValues?.getOrNull(1)
 
         val id = gti ?: asin
+
+        // IMPORTANTE: Nunca usar /watch?gti=... porque pide login.
+        // Siempre transformar a /detail?gti=... (ficha pública)
         val webUrl = when {
-            scheme.startsWith("http") -> full
-            gti != null -> "$baseDomain/gp/video/detail?gti=$gti"
-            asin != null -> "$baseDomain/gp/video/detail/$asin"
+            gti != null -> "$watchDomain/detail?gti=$gti"
+            asin != null -> "$amazonDomain/gp/video/detail/$asin"
             else -> return null
         }
 
@@ -142,6 +141,27 @@ class PrimeDlResolver(context: Context) {
     }
 
     private fun extractAmazonMetadata(html: String): AmazonHtmlMeta? {
+        // 1. Intentar primero desde JSON-LD (el más limpio y exacto en watch.amazon.co.jp/detail)
+        val ldJsonMatch = Regex(
+            """<script[^>]+type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        ).find(html)?.groupValues?.getOrNull(1)
+
+        if (!ldJsonMatch.isNullOrBlank()) {
+            try {
+                val json = JSONObject(ldJsonMatch.trim())
+                val ldName = json.optString("name").trim()
+                val ldType = json.optString("@type")
+                val datePublished = json.optString("datePublished")
+                val ldYear = Regex("""(\d{4})""").find(datePublished)?.groupValues?.getOrNull(1)
+                if (ldName.isNotBlank() && !ldName.contains("Prime Video", ignoreCase = true)) {
+                    val isSeries = ldType.equals("TVSeries", ignoreCase = true)
+                    return AmazonHtmlMeta(title = cleanAmazonTitle(ldName), year = ldYear, isSeries = isSeries)
+                }
+            } catch (_: Exception) { }
+        }
+
+        // 2. Fallback: og:title o <title> (ignorando la página genérica de login/app)
         val rawTitle = Regex(
             """<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""",
             RegexOption.IGNORE_CASE
@@ -151,18 +171,22 @@ class PrimeDlResolver(context: Context) {
             ?: return null
 
         val decoded = Html.fromHtml(rawTitle, Html.FROM_HTML_MODE_LEGACY).toString()
+        if (decoded.contains("アプリを入手する") || decoded.contains("Get the app", ignoreCase = true)) {
+            return null // Es la página de bloqueo/login, no una ficha válida
+        }
+
         val cleanTitle = cleanAmazonTitle(decoded)
         if (cleanTitle.isBlank()) return null
 
         val year = Regex("""IMDb\s+\d+(?:\.\d+)?/10\s+(\d{4})""").find(html)?.groupValues?.getOrNull(1)
         val isSeries = html.contains("TVSeries", ignoreCase = true) ||
-            html.contains("""content="video.tv_show"""", ignoreCase = true) ||
+            html.contains("content=\"video.tv_show\"", ignoreCase = true) ||
             html.contains("Season 1", ignoreCase = true) ||
             html.contains("シーズン1")
 
         return AmazonHtmlMeta(title = cleanTitle, year = year, isSeries = isSeries)
     }
-
+    
     private fun cleanAmazonTitle(raw: String): String {
         return raw
             .replace(Regex("""^(Watch|Ver|Amazon\.co\.jp:\s*|Amazon\.com:\s*)""", RegexOption.IGNORE_CASE), "")
