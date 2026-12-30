@@ -250,6 +250,34 @@ class MpvActivity : ComponentActivity() {
 
     private val rootBackgroundColor = Color.parseColor("#121316")
 
+    private inner class HoleMaskView(ctx: Context) : View(ctx) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#121316")
+            style = Paint.Style.FILL
+        }
+        private val path = Path()
+
+        var holeLeft = 0f; var holeTop = 0f
+        var holeRight = 0f; var holeBottom = 0f
+        var holeRadius = 0f
+
+        fun setHole(l: Float, t: Float, r: Float, b: Float, radius: Float) {
+            holeLeft = l; holeTop = t; holeRight = r; holeBottom = b; holeRadius = radius
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat(); val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            path.reset()
+            path.fillType = Path.FillType.EVEN_ODD
+            path.addRect(0f, 0f, w, h, Path.Direction.CW)                       // todo el fondo
+            path.addRoundRect(holeLeft, holeTop, holeRight, holeBottom,
+                holeRadius, holeRadius, Path.Direction.CW)                      // agujero
+            canvas.drawPath(path, paint)
+        }
+    }
+
 private fun toggleSettingsDrawer(open: Boolean) {
     val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
 
