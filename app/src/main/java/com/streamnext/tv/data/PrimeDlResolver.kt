@@ -2,7 +2,7 @@ package com.streamnext.tv.data
 
 import android.content.Context
 import android.net.Uri
-import com.streamnext.tv.ui.PlayerNetwork
+import com.streamnext.tv.ui.FlavorWebNetwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -90,11 +90,11 @@ class PrimeDlResolver(context: Context) {
         return try {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", PlayerNetwork.DEFAULT_USER_AGENT)
+                .header("User-Agent", FlavorWebNetwork.DEFAULT_USER_AGENT)
                 .header("Accept-Language", "en-US,en;q=0.9")
                 .build()
 
-            PlayerNetwork.addonClient.newCall(request).execute().use { res ->
+            FlavorWebNetwork.addonClient.newCall(request).execute().use { res ->
                 if (res.isSuccessful) res.body?.string() else null
             }
         } catch (_: Exception) {
@@ -137,7 +137,7 @@ class PrimeDlResolver(context: Context) {
             val url = "https://strem.io"
             val request = Request.Builder().url(url).build()
 
-            PlayerNetwork.addonClient.newCall(request).execute().use { res ->
+            FlavorWebNetwork.addonClient.newCall(request).execute().use { res ->
                 val body = res.body?.string() ?: return null
                 val metas = JSONObject(body).optJSONArray("metas") ?: return null
                 if (metas.length() == 0) return null
@@ -161,6 +161,36 @@ class PrimeDlResolver(context: Context) {
             null
         }
     }
+
+// 1. Para bajar la web de Amazon:
+val html = FlavorWebNetwork.fetchHtml(webUrl) ?: return@withContext null
+
+// 2. Para consultar Cinemeta:
+private suspend fun searchCinemeta(title: String, type: String, expectedYear: String?): String? {
+    val encoded = URLEncoder.encode(title, "UTF-8")
+    val url = "https://strem.io"
+    val body = FlavorWebNetwork.fetchCatalogJson(url) ?: return null
+
+    return try {
+        val metas = JSONObject(body).optJSONArray("metas") ?: return null
+        if (metas.length() == 0) return null
+
+        if (!expectedYear.isNullOrBlank()) {
+            for (i in 0 until metas.length()) {
+                val item = metas.getJSONObject(i)
+                val releaseInfo = item.optString("releaseInfo")
+                val imdb = item.optString("imdb_id")
+                if (imdb.startsWith("tt") && releaseInfo.contains(expectedYear)) {
+                    return imdb
+                }
+            }
+        }
+        metas.getJSONObject(0).optString("imdb_id").takeIf { it.startsWith("tt") }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 
     private fun serialize(item: PrimeResolved): String =
         JSONObject().apply {
