@@ -145,8 +145,11 @@ class MpvActivity : ComponentActivity() {
 
         holeMask = HoleMaskView(this)
         holeMask.visibility = View.GONE
-        rootSplitLayout.addView(holeMask, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        
         tvUi = PlayerTvUi(this)
         tvUi.attachToRoot(playerContainer)
 
