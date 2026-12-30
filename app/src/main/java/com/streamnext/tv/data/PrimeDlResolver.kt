@@ -66,7 +66,24 @@ class PrimeDlResolver(context: Context) {
         }
 
         Log.i(TAG, "4. TÍTULO LIMPIO -> title='${finalMeta.title}' year=${finalMeta.year} isSeries=${finalMeta.isSeries}")
-        // ... sigue tu búsqueda en TMDb / Cinemeta y guardado en caché ...
+
+        // 4. Resolución a IMDb ID mediante Cinemeta / TMDb
+        val type = if (finalMeta.isSeries) "series" else "movie"
+        val imdbId = searchCinemeta(finalMeta.title, type, finalMeta.year)
+        if (imdbId == null) {
+            Log.e(TAG, "5. FALLO: No se encontró ttXXXXXXX para '${finalMeta.title}'")
+            return@withContext null
+        }
+
+        val result = PrimeResolved(
+            imdbId = imdbId,
+            type = type,
+            title = finalMeta.title
+        )
+
+        cache.edit().putString(parsed.cacheKey, serialize(result)).apply()
+        Log.i(TAG, "5. ÉXITO -> Guardado en caché: ${parsed.cacheKey} -> $result")
+        result // <-- Este es el retorno real de withContext
     }
 
     private data class ParsedAmazonLink(
