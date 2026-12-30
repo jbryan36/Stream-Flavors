@@ -28,23 +28,23 @@ class PrimeDlResolver(context: Context) {
     suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
         val (webUrl, cacheKey) = normalizeAmazonUri(rawUri) ?: return@withContext null
 
-        // 1. Consulta instantánea en índice local (0 ms)
+        // 1. Índice local (0 ms si ya se resolvió antes)
         cache.getString(cacheKey, null)?.let { saved ->
             return@withContext deserialize(saved)
         }
 
-        // 2. Descarga HTML ligero directamente desde watch.amazon.co.jp / https://amazon.com
+        // 2. Descarga HTML de Amazon (watch.amazon.co.jp / amazon.co.jp / amazon.com)
         val html = fetchHtml(webUrl) ?: return@withContext null
-        val (cleanTitle, isSeries) = extractTitleAndType(html) ?: return@withContext null
+        val meta = extractAmazonMetadata(html) ?: return@withContext null
 
-        // 3. Resolución a IMDb ID mediante Cinemeta
-        val type = if (isSeries) "series" else "movie"
-        val imdbId = searchCinemeta(cleanTitle, type) ?: return@withContext null
+        // 3. Resolución a IMDb ID mediante Cinemeta usando Título + Año
+        val type = if (meta.isSeries) "series" else "movie"
+        val imdbId = searchCinemeta(meta.title, type, meta.year) ?: return@withContext null
 
         val result = PrimeResolved(
             imdbId = imdbId,
             type = type,
-            title = cleanTitle
+            title = meta.title
         )
 
         // 4. Guarda en índice local para futuras aperturas instantáneas
@@ -52,16 +52,22 @@ class PrimeDlResolver(context: Context) {
         result
     }
 
+    private data class AmazonHtmlMeta(
+        val title: String,
+        val year: String?,
+        val isSeries: Boolean
+    )
+
     private fun normalizeAmazonUri(uri: Uri): Pair<String, String>? {
         val scheme = uri.scheme?.lowercase().orEmpty()
         val host = uri.host?.lowercase().orEmpty()
         val path = uri.path.orEmpty()
         val full = uri.toString()
 
-        val watchDomain = if (host.endsWith(".co.jp")) {
-            "https://watch.amazon.co.jp"
+        val baseDomain = if (host.endsWith(".co.jp")) {
+            "https://www.amazon.co.jp"
         } else {
-            "https://amazon.com"
+            "https://www.amazon.com"
         }
 
         val gti = uri.getQueryParameter("gti")
@@ -70,9 +76,9 @@ class PrimeDlResolver(context: Context) {
 
         val id = gti ?: asin
         val webUrl = when {
-            scheme.startsWith("http") -> full // Usa la URL exacta de watch.amazon.co.jp que envió Google TV
-            gti != null -> "$watchDomain/detail?gti=$gti"
-            asin != null -> "$watchDomain/detail/$asin"
+            scheme.startsWith("http") -> full // Usa el enlace directo (ej. https://watch.amazon.co.jp/...)
+            gti != null -> "$baseDomain/gp/video/detail?gti=$gti"
+            asin != null -> "$baseDomain/gp/video/detail/$asin"
             else -> return null
         }
 
@@ -96,8 +102,8 @@ class PrimeDlResolver(context: Context) {
         }
     }
 
-    private fun extractTitleAndType(html: String): Pair<String, Boolean>? {
-        val ogTitle = Regex(
+    private fun extractAmazonMetadata(html: String): AmazonHtmlMeta? {
+        val rawTitle = Regex(
             """<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""",
             RegexOption.IGNORE_CASE
         ).find(html)?.groupValues?.getOrNull(1)
@@ -105,18 +111,27 @@ class PrimeDlResolver(context: Context) {
                 .find(html)?.groupValues?.getOrNull(1)
             ?: return null
 
-        val cleanTitle = ogTitle
+        val cleanTitle = rawTitle
             .replace(Regex("""^(Watch|Ver|Amazon\.co\.jp:\s*|Amazon\.com:\s*)""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""を観る\s*\|.*$"""), "")
+            .replace(Regex("""\s*[(（](字幕版|吹替版|字幕／吹替|4K UHD|HD|Standard|Bonus X-Ray Edition)[)）]""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s*[-|•:]\s*(Prime Video|Amazon\.com|Amazon\.co\.jp|Movies & TV).*$""", RegexOption.IGNORE_CASE), "")
             .trim()
 
-        val isSeries = html.contains("TVSeries", ignoreCase = true) ||
-            html.contains("""content="video.tv_show"""", ignoreCase = true)
+        if (cleanTitle.isBlank()) return null
 
-        return if (cleanTitle.isNotBlank()) cleanTitle to isSeries else null
+        // Extrae el año junto a la puntuación de IMDb (ej. "IMDb 7.5/10 2018")
+        val year = Regex("""IMDb\s+\d+(?:\.\d+)?/10\s+(\d{4})""").find(html)?.groupValues?.getOrNull(1)
+
+        val isSeries = html.contains("TVSeries", ignoreCase = true) ||
+            html.contains("""content="video.tv_show"""", ignoreCase = true) ||
+            html.contains("Season 1", ignoreCase = true) ||
+            html.contains("シーズン1")
+
+        return AmazonHtmlMeta(title = cleanTitle, year = year, isSeries = isSeries)
     }
 
-    private fun searchCinemeta(title: String, type: String): String? {
+    private fun searchCinemeta(title: String, type: String, expectedYear: String?): String? {
         return try {
             val encoded = URLEncoder.encode(title, "UTF-8")
             val url = "https://strem.io"
@@ -125,9 +140,22 @@ class PrimeDlResolver(context: Context) {
             PlayerNetwork.addonClient.newCall(request).execute().use { res ->
                 val body = res.body?.string() ?: return null
                 val metas = JSONObject(body).optJSONArray("metas") ?: return null
-                if (metas.length() > 0) {
-                    metas.getJSONObject(0).optString("imdb_id").takeIf { it.startsWith("tt") }
-                } else null
+                if (metas.length() == 0) return null
+
+                // Si tenemos año (ej. 2018), priorizamos coincidencia exacta de año
+                if (!expectedYear.isNullOrBlank()) {
+                    for (i in 0 until metas.length()) {
+                        val item = metas.getJSONObject(i)
+                        val releaseInfo = item.optString("releaseInfo")
+                        val imdb = item.optString("imdb_id")
+                        if (imdb.startsWith("tt") && releaseInfo.contains(expectedYear)) {
+                            return imdb
+                        }
+                    }
+                }
+
+                // Si no hubo match por año, devuelve el primer resultado válido
+                metas.getJSONObject(0).optString("imdb_id").takeIf { it.startsWith("tt") }
             }
         } catch (_: Exception) {
             null
