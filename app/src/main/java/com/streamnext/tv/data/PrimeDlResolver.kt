@@ -13,9 +13,9 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 import android.util.Log
 
-class PrimeDlResolver(context: Context) {
+class PrimeDlResolver(context: Context) : FlavorDlResolver {
 
-    data class PrimeResolved(
+    data class DlResolvedMedia(
         val imdbId: String,
         val type: String, // "movie" o "series"
         val title: String
@@ -34,7 +34,7 @@ class PrimeDlResolver(context: Context) {
         private const val TAG = "PrimeDlTrace"
     }
     
-    suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
+    suspend fun resolve(rawUri: Uri): DlResolvedMedia? = withContext(Dispatchers.IO) {
         Log.i(TAG, "1. RAW_URI recibido: $rawUri")
 
         val parsed = normalizeAmazonUri(rawUri)
@@ -92,7 +92,7 @@ class PrimeDlResolver(context: Context) {
             return@withContext null
         }
 
-        val result = PrimeResolved(
+        val result = DlResolvedMedia(
             imdbId = match.imdbId,
             type = match.mediaType,
             title = match.title
