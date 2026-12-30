@@ -12,24 +12,29 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import android.util.Log
-import com.streamnext.tv.data.FlavorDlResolver 
 
-class PrimeDlResolver(context: Context) : FlavorDlResolver {
+class PrimeDlResolver(context: Context) {
 
-    companion object {
-        private const val TAG = "PrimeDlTrace"
-    }
-
+    data class PrimeResolved(
+        val imdbId: String,
+        val type: String, // "movie" o "series"
+        val title: String
+    )
+    
     private val appContext = context.applicationContext
-    private val cache = appContext.getSharedPreferences("prime_dl_cache", Context.MODE_PRIVATE)
+    private val cache = context.getSharedPreferences("prime_dl_cache", Context.MODE_PRIVATE)
 
-    override fun canHandle(uri: Uri): Boolean {
+    fun canHandle(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase().orEmpty()
         val host = uri.host?.lowercase().orEmpty()
         return scheme in listOf("primevideo", "amzn") || host.contains("amazon")
     }
 
-    override suspend fun resolve(rawUri: Uri): DlResolvedMedia? = withContext(Dispatchers.IO) {
+    companion object {
+        private const val TAG = "PrimeDlTrace"
+    }
+    
+    suspend fun resolve(rawUri: Uri): PrimeResolved? = withContext(Dispatchers.IO) {
         Log.i(TAG, "1. RAW_URI recibido: $rawUri")
 
         val parsed = normalizeAmazonUri(rawUri)
@@ -39,7 +44,7 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
         }
         Log.i(TAG, "2. EXTRAÍDO -> rawId=${parsed.rawId} | cacheKey=${parsed.cacheKey} | webUrl=${parsed.webUrl}")
 
-        // 1. Consulta en índice local (0 ms)
+        // 1. Consulta en índice local
         cache.getString(parsed.cacheKey, null)?.let { saved ->
             Log.i(TAG, "3. CACHE HIT (0 ms) -> $saved")
             return@withContext deserialize(saved)
@@ -87,7 +92,7 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
             return@withContext null
         }
 
-        val result = DlResolvedMedia(
+        val result = PrimeResolved(
             imdbId = match.imdbId,
             type = match.mediaType,
             title = match.title
@@ -116,14 +121,17 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
         val full = uri.toString()
 
         val isJapan = host.endsWith(".co.jp")
-        val watchDomain = if (isJapan) "watch.amazon.co.jp" else "https://amazon.com"
-        val amazonDomain = if (isJapan) "www.amazon.co.jp" else "https://amazon.com"
+        val watchDomain = if (isJapan) "https://watch.amazon.co.jp" else "https://amazon.com"
+        val amazonDomain = if (isJapan) "https://www.amazon.co.jp" else "https://amazon.com"
 
         val gti = uri.getQueryParameter("gti")
             ?: Regex("""(amzn1\.dv\.gti\.[a-zA-Z0-9-]+)""").find(full)?.groupValues?.getOrNull(1)
         val asin = Regex("""/(?:detail|dp|gp/video/detail|watch)/([A-Z0-9]{10})""").find(path)?.groupValues?.getOrNull(1)
 
         val id = gti ?: asin
+
+        // IMPORTANTE: Nunca usar /watch?gti=... porque pide login.
+        // Siempre transformar a /detail?gti=... (ficha pública)
         val webUrl = when {
             gti != null -> "$watchDomain/detail?gti=$gti"
             asin != null -> "$amazonDomain/gp/video/detail/$asin"
@@ -150,6 +158,7 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
     }
 
     private fun extractAmazonMetadata(html: String): AmazonHtmlMeta? {
+        // 1. Intentar primero desde JSON-LD (el más limpio y exacto en watch.amazon.co.jp/detail)
         val ldJsonMatch = Regex(
             """<script[^>]+type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
@@ -169,6 +178,7 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
             } catch (_: Exception) { }
         }
 
+        // 2. Fallback: og:title o <title> (ignorando la página genérica de login/app)
         val rawTitle = Regex(
             """<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""",
             RegexOption.IGNORE_CASE
@@ -179,7 +189,7 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
 
         val decoded = Html.fromHtml(rawTitle, Html.FROM_HTML_MODE_LEGACY).toString()
         if (decoded.contains("アプリを入手する") || decoded.contains("Get the app", ignoreCase = true)) {
-            return null
+            return null // Es la página de bloqueo/login, no una ficha válida
         }
 
         val cleanTitle = cleanAmazonTitle(decoded)
@@ -194,7 +204,7 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
 
         return AmazonHtmlMeta(title = cleanTitle, year = year, isSeries = isSeries)
     }
-
+    
     private fun cleanAmazonTitle(raw: String): String {
         return raw
             .replace(Regex("""^(Watch|Ver|Amazon\.co\.jp:\s*|Amazon\.com:\s*)""", RegexOption.IGNORE_CASE), "")
@@ -229,16 +239,16 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
         }
     }
 
-    private fun serialize(item: DlResolvedMedia): String =
+    private fun serialize(item: PrimeResolved): String =
         JSONObject().apply {
             put("imdbId", item.imdbId)
             put("type", item.type)
             put("title", item.title)
         }.toString()
 
-    private fun deserialize(raw: String): DlResolvedMedia? = try {
+    private fun deserialize(raw: String): PrimeResolved? = try {
         val o = JSONObject(raw)
-        DlResolvedMedia(o.getString("imdbId"), o.getString("type"), o.getString("title"))
+        PrimeResolved(o.getString("imdbId"), o.getString("type"), o.getString("title"))
     } catch (_: Exception) {
         null
     }
