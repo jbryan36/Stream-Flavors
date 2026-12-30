@@ -229,7 +229,7 @@ class PrimeDlResolver(context: Context) : FlavorDlResolver {
         }
     }
 
-    private fun serialize(item: PrimeResolved): String =
+    private fun serialize(item: DlResolvedMedia): String =
         JSONObject().apply {
             put("imdbId", item.imdbId)
             put("type", item.type)
