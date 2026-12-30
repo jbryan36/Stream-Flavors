@@ -12,6 +12,7 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import android.util.Log
+import okhttp3.HttpUrl
 
 class NetflixDlResolver(context: Context) : FlavorDlResolver {
     private val appContext = context.applicationContext
@@ -34,7 +35,12 @@ class NetflixDlResolver(context: Context) : FlavorDlResolver {
             return@withContext DlResolvedMedia(o.getString("imdbId"), o.getString("type"), o.getString("title"))
         }
 
-        val webUrl = "https://netflix.com"
+        val webUrl = okhttp3.HttpUrl.Builder()
+            .scheme("https")
+            .host("www.netflix.com")
+            .addPathSegments("title/$netflixId")
+            .build()
+            .toString()
         val html = FlavorWebNetwork.fetchHtml(webUrl) ?: return@withContext null
 
         val rawTitle = Regex("""<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
