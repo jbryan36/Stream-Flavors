@@ -21,7 +21,9 @@ class HuluDlResolver(context: Context) : FlavorDlResolver {
     override fun canHandle(uri: Uri): Boolean {
         val scheme = uri.scheme?.lowercase().orEmpty()
         val host = uri.host?.lowercase().orEmpty()
-        return scheme == "hulu" || host.contains("hulu")
+        return scheme in listOf("hulu", "happyon") ||
+            host.contains("hulu") ||
+            host.contains("happyon")
     }
 
     override suspend fun resolve(rawUri: Uri): DlResolvedMedia? = withContext(Dispatchers.IO) {
