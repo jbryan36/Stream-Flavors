@@ -12,6 +12,7 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import android.util.Log
+import com.streamnext.tv.data.FlavorDlResolver 
 
 class PrimeDlResolver(context: Context) : FlavorDlResolver {
 
