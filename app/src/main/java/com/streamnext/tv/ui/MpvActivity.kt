@@ -40,9 +40,11 @@ class MpvActivity : ComponentActivity() {
     private lateinit var memory: TrackMemory
     private lateinit var rootSplitLayout: LinearLayout
     private lateinit var playerContainer: FrameLayout
+    private lateinit var holeMask: HoleMaskView
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private var playerShrunk = false
-    private var pendingExpandCommit = false
+    private var holeAnim: ValueAnimator? = null
+    //  private var pendingExpandCommit = false
     private var engine: MpvPlayerEngine? = null
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
@@ -131,6 +133,10 @@ class MpvActivity : ComponentActivity() {
         playerContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
+
+        holeMask = HoleMaskView(this)
+        holeMask.visibility = View.GONE
+        rootSplitLayout.addView(holeMask, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         tvUi = PlayerTvUi(this)
         tvUi.attachToRoot(playerContainer)
@@ -242,7 +248,7 @@ class MpvActivity : ComponentActivity() {
         })
     }
 
-private val rootBackgroundColor = Color.parseColor("#121316")
+    private val rootBackgroundColor = Color.parseColor("#121316")
 
 private fun toggleSettingsDrawer(open: Boolean) {
     val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
@@ -260,11 +266,11 @@ private fun toggleSettingsDrawer(open: Boolean) {
         tvUi.floatingSkipButton.visibility = View.GONE
 
         lp.width = 0
-        lp.weight = 0.615f
+        lp.weight = 0.62f                       // ← valor real
         lp.setMargins(dp(28), dp(104), dp(22), dp(104))
-        playerContainer.layoutParams = lp
+        playerContainer.layoutParams = lp       // único relayout real de mpv
 
-        //  rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
+        rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
         playerContainer.background = GradientDrawable().apply {
             cornerRadius = dp(22).toFloat()
             setColor(Color.BLACK)
@@ -274,116 +280,118 @@ private fun toggleSettingsDrawer(open: Boolean) {
         openMainSettingsMenu()
 
         playerShrunk = true
-        pendingExpandCommit = false
-
-        val finalW = rootW * 0.615f - dp(50)
+        val finalW = rootW * 0.62f - dp(50)
         val finalH = rootH - dp(208)
 
+        holeMask.visibility = View.VISIBLE
+        holeMask.setHole(0f, 0f, rootW, rootH, 0f)
+
+        val s0 = if (finalW > 0f && curW > 0f) curW / finalW else 1f
         playerContainer.animate().cancel()
         playerContainer.pivotX = 0f
         playerContainer.pivotY = finalH / 2f
-
-        // factor ÚNICO en X e Y: nunca se estira
-        val s = if (finalW > 0f && curW > 0f) curW / finalW else 1f
-        playerContainer.scaleX = s
-        playerContainer.scaleY = s
+        playerContainer.scaleX = s0
+        playerContainer.scaleY = s0
         playerContainer.translationX = -dp(28).toFloat()
         playerContainer.translationY = 0f
 
-        playerContainer.animate()
-            .scaleX(1f).scaleY(1f)
-            .translationX(0f).translationY(0f)
-            .setStartDelay(120)
-            .setDuration(260)
-            .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
-            .start()
-
+        animateHole(open = true, sFrom = s0)
     } else {
-        if (settingsDrawer.isOpen) {
-            settingsDrawer.hide()
+        // Cierre: hide() del drawer se encarga de su panel; aquí no hay estados pendientes
+        if (settingsDrawer.isOpen) settingsDrawer.hide()
+        if (!playerShrunk) return
 
-            if (playerShrunk) {
-                val rootW = rootSplitLayout.width.toFloat()
-                val curW = playerContainer.width.toFloat()
-                val curH = playerContainer.height.toFloat()
+        val rootW = rootSplitLayout.width.toFloat()
+        val rootH = rootSplitLayout.height.toFloat()
+        val curW = playerContainer.width.toFloat()
+        val curH = playerContainer.height.toFloat()
 
-                playerShrunk = false
-                pendingExpandCommit = true
+        playerShrunk = false
 
-                playerContainer.animate().cancel()
-                playerContainer.pivotX = 0f
-                playerContainer.pivotY = curH / 2f
-                playerContainer.scaleX = 1f
-                playerContainer.scaleY = 1f
-                playerContainer.translationX = 0f
-                playerContainer.translationY = 0f
+        // Commit inmediato a pantalla completa (una sola reconfiguración de mpv)
+        lp.width = 0
+        lp.weight = 1f
+        lp.setMargins(0, 0, 0, 0)
+        playerContainer.layoutParams = lp
 
-                val s = if (curW > 0f) rootW / curW else 1f
-                playerContainer.animate()
-                    .scaleX(s).scaleY(s)
-                    .translationX(-dp(28).toFloat())
-                    .translationY(0f)
-                    .setDuration(260)
-                    .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
-                    .start()
-            }
-            return
-        }
+        // Compensación visual: misma tarjeta, ahora crece hasta 1
+        val s1 = if (rootW > 0f && curW > 0f) curW / rootW else 1f
+        playerContainer.animate().cancel()
+        playerContainer.pivotX = 0f
+        playerContainer.pivotY = 0f
+        playerContainer.scaleX = s1
+        playerContainer.scaleY = s1
+        playerContainer.translationX = dp(28).toFloat()
+        playerContainer.translationY = dp(104).toFloat()
 
-        if (pendingExpandCommit) {
-            pendingExpandCommit = false
+        animateHole(open = false, sFrom = s1, curCardW = curW, curCardH = curH)
+    }
+}
 
-            playerContainer.animate().cancel()
-            lp.width = 0
-            lp.weight = 1f
-            lp.setMargins(0, 0, 0, 0)
-            playerContainer.layoutParams = lp
+private fun animateHole(
+    open: Boolean,
+    sFrom: Float,
+    curCardW: Float = 0f,
+    curCardH: Float = 0f
+) {
+    val rootW = rootSplitLayout.width.toFloat()
+    val rootH = rootSplitLayout.height.toFloat()
+    val finalW = rootW * 0.62f - dp(50)
+    val finalH = rootH - dp(208)
+    val marginL = dp(28).toFloat()
+    val marginT = dp(104).toFloat()
+    val radius = dp(22).toFloat()
 
-            playerContainer.scaleX = 1f
-            playerContainer.scaleY = 1f
-            playerContainer.translationX = 0f
-            playerContainer.translationY = 0f
-            playerContainer.clipToOutline = false
-            showControlsWithTimeout(autoHide = true)
-            return
-        }
+    holeAnim?.cancel()
+    holeAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 260
+        startDelay = if (open) 120 else 0
+        interpolator = if (open) PathInterpolator(0.2f, 0f, 0f, 1f)
+                       else PathInterpolator(0.4f, 0f, 0.2f, 1f)
+        addUpdateListener { va ->
+            val f = if (open) va.animatedFraction else 1f - va.animatedFraction
+            val s = sFrom + (1f - sFrom) * f
 
-        if (playerShrunk) {
-            val rootW = rootSplitLayout.width.toFloat()
-            val rootH = rootSplitLayout.height.toFloat()
-            val curW = playerContainer.width.toFloat()
-            val curH = playerContainer.height.toFloat()
-
-            playerShrunk = false
-
-            lp.width = 0
-            lp.weight = 1f
-            lp.setMargins(0, 0, 0, 0)
-            playerContainer.layoutParams = lp
-
-            val s = if (curW > 0f) rootW / curW else 1f
-            playerContainer.animate().cancel()
-            playerContainer.pivotX = 0f
-            playerContainer.pivotY = rootH / 2f
             playerContainer.scaleX = s
             playerContainer.scaleY = s
-            playerContainer.translationX = dp(28).toFloat()
-            playerContainer.translationY = 0f
 
-            playerContainer.animate()
-                .scaleX(1f).scaleY(1f)
-                .translationX(0f).translationY(0f)
-                .setDuration(260)
-                .setInterpolator(PathInterpolator(0.4f, 0f, 0.2f, 1f))
-                .withEndAction {
+            if (open) {
+                // visible rect de la tarjeta mientras crece
+                val w = finalW * s
+                val h = finalH * s
+                val left = marginL - dp(28) * (1f - f)
+                val top = marginT + finalH / 2f - h / 2f
+                holeMask.setHole(left, top, left + w, top + h, radius * f)
+            } else {
+                // visible rect del contenedor ya a pantalla completa pero escalado
+                val tx = dp(28).toFloat() * (1f - f)
+                val ty = dp(104).toFloat() * (1f - f)
+                holeMask.setHole(tx, ty, tx + rootW * s, ty + rootH * s, radius * f)
+            }
+        }
+        addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(a: Animator) {
+                if (open) {
+                    playerContainer.scaleX = 1f
+                    playerContainer.scaleY = 1f
+                    playerContainer.translationX = 0f
+                    playerContainer.translationY = 0f
+                    holeMask.setHole(marginL, marginT, marginL + finalW, marginT + finalH, radius)
+                } else {
+                    playerContainer.scaleX = 1f
+                    playerContainer.scaleY = 1f
+                    playerContainer.translationX = 0f
+                    playerContainer.translationY = 0f
                     playerContainer.clipToOutline = false
+                    holeMask.visibility = View.GONE
                     showControlsWithTimeout(autoHide = true)
                 }
-                .start()
-        }
+            }
+        })
+        start()
     }
-}   
-
+}
+    
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
         val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
