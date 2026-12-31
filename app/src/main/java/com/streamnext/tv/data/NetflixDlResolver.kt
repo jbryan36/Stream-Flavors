@@ -14,7 +14,14 @@ import java.util.Locale
 import android.util.Log
 import okhttp3.HttpUrl
 
-class NetflixDlResolver(context: Context) : FlavorDlResolver {
+class NetflixDlResolver(context: Context) {
+
+    data class NetflixDlResolver(
+        val imdbId: String,
+        val type: String, // "movie" o "series"
+        val title: String
+    )
+    
     private val appContext = context.applicationContext
     private val cache = appContext.getSharedPreferences("netflix_dl_cache", Context.MODE_PRIVATE)
 
@@ -24,7 +31,7 @@ class NetflixDlResolver(context: Context) : FlavorDlResolver {
         return scheme == "nflx" || host.contains("netflix")
     }
 
-    override suspend fun resolve(rawUri: Uri): DlResolvedMedia? = withContext(Dispatchers.IO) {
+    override suspend fun resolve(rawUri: Uri): NetflixDlResolver? = withContext(Dispatchers.IO) {
         val full = rawUri.toString()
         val netflixId = Regex("""/(?:title|watch)/(\d+)""").find(full)?.groupValues?.getOrNull(1)
             ?: return@withContext null
@@ -32,7 +39,7 @@ class NetflixDlResolver(context: Context) : FlavorDlResolver {
         val cacheKey = "netflix:$netflixId"
         cache.getString(cacheKey, null)?.let { saved ->
             val o = JSONObject(saved)
-            return@withContext DlResolvedMedia(o.getString("imdbId"), o.getString("type"), o.getString("title"))
+            return@withContext NetflixDlResolver(o.getString("imdbId"), o.getString("type"), o.getString("title"))
         }
 
         val webUrl = okhttp3.HttpUrl.Builder()
@@ -59,7 +66,7 @@ class NetflixDlResolver(context: Context) : FlavorDlResolver {
         val match = CatalogMatchResolver.resolveToImdb(config.tmdbKey, cleanTitle, if (isSeries) "series" else "movie", null)
             ?: return@withContext null
 
-        val res = DlResolvedMedia(match.imdbId, match.mediaType, match.title)
+        val res = NetflixDlResolver(match.imdbId, match.mediaType, match.title)
         cache.edit().putString(cacheKey, JSONObject().apply {
             put("imdbId", res.imdbId); put("type", res.type); put("title", res.title)
         }.toString()).apply()
