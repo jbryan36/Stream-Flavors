@@ -1,24 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-   
-     <application>
-        <activity android:name=".ui.OverlayActivity">
+    <application>
+        <activity
+            android:name=".ui.OverlayActivity"
+            android:exported="true">
+
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:scheme="http" />
-                <data android:host="https://apple.com" />
+                <data android:host="tv.apple.com" />
             </intent-filter>
+
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="videos" />
                 <data android:scheme="com.apple.tv" />
+                <data android:scheme="videos" />
             </intent-filter>
-
         </activity>
     </application>
 </manifest>
+
