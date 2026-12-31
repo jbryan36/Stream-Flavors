@@ -135,9 +135,13 @@ class MpvActivity : ComponentActivity() {
             scaleVideo = false
         }
 
-        layoutHelper = MpvDrawerLayoutHelper(this, playerContainer, settingsDrawer)
-        setupUiListeners()
-        setContentView(layoutHelper.root)
+        layoutHelper = MpvDrawerLayoutHelper(
+           this,
+           playerContainer,
+           settingsDrawer.container
+        )
+
+        setContentView(layoutHelper.rootView)
 
         val drawerWidth = (resources.displayMetrics.widthPixels * 0.38f).toInt()
         rootFrame.addView(
