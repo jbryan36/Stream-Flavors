@@ -58,6 +58,7 @@ class NextOverlay(
                     Color.TRANSPARENT
                 )
             )
+            elevation = dp(24).toFloat()
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(290)
@@ -122,13 +123,21 @@ class NextOverlay(
     }
 
     fun show() {
-        if (items.isEmpty() || isVisible) return
+        if isVisible) return
 
         previousFocusView = rootContainer.findFocus()
         overlayContainer.visibility = View.VISIBLE
         overlayContainer.animate().alpha(1f).setDuration(180).start()
         onVisibilityChanged?.invoke(true)
 
+    if (items.isEmpty()) {
+        // Si está vacío, pide foco en el propio contenedor para poder cerrarlo con Atrás/Arriba
+        overlayContainer.isFocusable = true
+        overlayContainer.requestFocus()
+        return
+    }
+
+    overlayContainer.isFocusable = false
         val targetIndex = items.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
         val targetView = cardsRow.getChildAt(targetIndex)
         targetView?.post {
