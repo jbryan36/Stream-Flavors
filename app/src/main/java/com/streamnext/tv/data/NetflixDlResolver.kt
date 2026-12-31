@@ -241,3 +241,4 @@ class NetflixDlResolver(context: Context) {
     } catch (_: Exception) {
         null
     }
+}
