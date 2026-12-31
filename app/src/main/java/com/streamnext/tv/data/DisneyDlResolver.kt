@@ -140,6 +140,7 @@ class DisneyDlResolver(context: Context) {
                 Uri.Builder()
                     .scheme("https")
                     .authority("www.disneyplus.com")
+                    .appendPath("en-jp")
                     .appendPath("browse")
                     .appendPath(entityId)
                     .build()
