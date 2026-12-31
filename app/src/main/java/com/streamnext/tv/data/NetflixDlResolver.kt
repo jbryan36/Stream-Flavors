@@ -112,6 +112,7 @@ class NetflixDlResolver(context: Context) {
         val isSeries: Boolean
     )
 
+
     private fun normalizeNetflixUri(uri: Uri): ParsedNetflixLink? {
         val full = uri.toString()
 
@@ -120,7 +121,16 @@ class NetflixDlResolver(context: Context) {
             ?: Regex("""(?:title|watch|movieid)[=/](\d+)""").find(full)?.groupValues?.getOrNull(1)
             ?: return null
 
-        val webUrl = "https://netflix.com"
+        // /jp-en/title/ devuelve la ficha pública en inglés (ideal para TMDb) sin redirigir a la app
+        val webUrl = Uri.Builder()
+            .scheme("https")
+            .authority("www.netflix.com")
+            .appendPath("jp-en")
+            .appendPath("title")
+            .appendPath(netflixId)
+            .appendQueryParameter("preventIntent", "true")
+            .build()
+            .toString()
         val cacheKey = "netflix:$netflixId"
         return ParsedNetflixLink(webUrl = webUrl, cacheKey = cacheKey, netflixId = netflixId)
     }
@@ -128,8 +138,16 @@ class NetflixDlResolver(context: Context) {
     private fun resolveViaNetflixSearch(netflixId: String): NetflixHtmlMeta? {
         return try {
             val encodedQuery = URLEncoder.encode("netflix $netflixId", "UTF-8")
+            val ddgUrl = Uri.Builder()
+                .scheme("https")
+                .authority("https://duckduckgo.com")
+                .appendPath("html")
+                .appendPath("")
+                .appendQueryParameter("q", "netflix $netflixId")
+                .build()
+
             val request = Request.Builder()
-                .url("https://duckduckgo.com")
+                .url(ddgUrl.toString())
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "en-US,en;q=0.9,ja;q=0.8")
@@ -221,8 +239,8 @@ class NetflixDlResolver(context: Context) {
 
     private fun cleanNetflixTitle(raw: String): String {
         return raw
-            .replace(Regex("""^(Watch|Ver)\s+""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""を観る\s*\|.*$"""), "")
+            .replace(Regex("""^(Watch|Ver|劇場版)\s*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""を観る(\s*\|.*)?$"""), "")
             .replace(Regex("""\s*\|\s*Netflix.*$""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s*[-|•:]\s*Netflix.*$""", RegexOption.IGNORE_CASE), "")
             .trim()
