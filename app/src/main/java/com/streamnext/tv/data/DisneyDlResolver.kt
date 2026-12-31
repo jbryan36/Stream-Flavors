@@ -55,7 +55,7 @@ class DisneyDlResolver(context: Context) {
         val finalMeta = if (directMeta != null) {
             directMeta
         } else {
-            val searchMeta = resolveViaFreeSearch(parsed.cleanUuid, parsed.entityId)
+            val searchMeta = resolveViaFreeSearch(parsed.cacheKey)
             Log.d(TAG, "3B. SearchMeta (DuckDuckGo)=$searchMeta")
             searchMeta
         }
@@ -144,35 +144,33 @@ class DisneyDlResolver(context: Context) {
         )
     }
 
-    private suspend fun resolveViaFreeSearch(cleanUuid: String, entityId: String): DisneyHtmlMeta? {
-        val queries = listOf("disneyplus $cleanUuid", "disneyplus $entityId")
-        for (q in queries) {
-            val searchHtml = FlavorWebNetwork.searchFreeWeb(q) ?: continue
-            val matches = Regex(
-                """<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]*>(.*?)</a>""",
-                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-            ).findAll(searchHtml)
+private suspend fun resolveViaFreeSearch(cacheKey: String): DisneyHtmlMeta? {
+    // cacheKey ya es "disney:5f75f016-4d17-4ea1-81f3-5e36ac846946"
+    val searchHtml = FlavorWebNetwork.searchFreeWeb(cacheKey) ?: return null
+    val matches = Regex(
+        """<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]*>(.*?)</a>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    ).findAll(searchHtml)
 
-            for (match in matches) {
-                val snippetTitle = match.groupValues.getOrNull(1) ?: continue
-                val decoded = Html.fromHtml(snippetTitle, Html.FROM_HTML_MODE_LEGACY).toString().trim()
-                if (isGenericDisneyTitle(decoded)) continue
+    for (match in matches) {
+        val snippetTitle = match.groupValues.getOrNull(1) ?: continue
+        val decoded = Html.fromHtml(snippetTitle, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+        if (isGenericDisneyTitle(decoded)) continue
 
-                val clean = cleanDisneyTitle(decoded)
-                if (clean.isNotBlank()) {
-                    val isSeries = !clean.contains("Movie", ignoreCase = true) && (
-                        decoded.contains("Season", ignoreCase = true) ||
-                            decoded.contains("Temporada", ignoreCase = true) ||
-                            decoded.contains("シーズン") ||
-                            searchHtml.contains("/series/", ignoreCase = true)
-                        )
-                    return DisneyHtmlMeta(title = clean, year = null, isSeries = isSeries)
-                }
-            }
+        val clean = cleanDisneyTitle(decoded)
+        if (clean.isNotBlank()) {
+            val isSeries = !clean.contains("Movie", ignoreCase = true) && (
+                decoded.contains("Season", ignoreCase = true) ||
+                    decoded.contains("Temporada", ignoreCase = true) ||
+                    decoded.contains("シーズン") ||
+                    searchHtml.contains("/series/", ignoreCase = true)
+                )
+            return DisneyHtmlMeta(title = clean, year = null, isSeries = isSeries)
         }
-        return null
     }
-
+    return null
+}
+    
     private fun extractDisneyMetadata(html: String): DisneyHtmlMeta? {
         // 1. JSON-LD
         val ldJsonMatch = Regex(
