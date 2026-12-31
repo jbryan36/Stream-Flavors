@@ -21,34 +21,105 @@ object CatalogMatchResolver {
         hintType: String? = null,
         yearHint: String? = null
     ): CatalogMatch? {
-        val cleanTitle = rawTitle.trim()
-        if (cleanTitle.isBlank()) return null
+        // Limpiar sufijos de temporada en japonés o inglés (ej. "犬夜叉　第2期" -> "犬夜叉")
+        val baseTitle = stripSeasonSuffix(rawTitle)
+        if (baseTitle.isBlank()) return null
+
+        val isJapanese = containsJapanese(baseTitle)
+        var searchTitle = baseTitle
+
+        // Si viene en japonés, intentar obtener primero el título oficial en inglés vía Jikan (MAL)
+        if (isJapanese) {
+            val englishAnimeTitle = resolveJapaneseViaJikan(baseTitle, hintType)
+            if (!englishAnimeTitle.isNullOrBlank()) {
+                Log.i(TAG, "Jikan OK -> '$baseTitle' => '$englishAnimeTitle'")
+                searchTitle = englishAnimeTitle
+            }
+        }
 
         // 1. Intentar primero con TMDb (si hay API key configurada)
         val key = apiKey?.trim().orEmpty()
         if (key.length >= 10) {
-            val tmdbMatch = resolveViaTmdb(key, cleanTitle, hintType, yearHint)
+            val tmdbLang = if (containsJapanese(searchTitle)) "ja-JP" else "en-US"
+            val tmdbMatch = resolveViaTmdb(key, searchTitle, hintType, yearHint, tmdbLang)
             if (tmdbMatch != null) {
                 Log.i(TAG, "TMDB OK -> title='${tmdbMatch.title}' imdb=${tmdbMatch.imdbId} type=${tmdbMatch.mediaType}")
                 return tmdbMatch
             }
         }
 
-        // 2. Respaldo automático en Cinemeta (no requiere API key)
-        val cinemetaMatch = resolveViaCinemeta(cleanTitle, hintType, yearHint)
-        if (cinemetaMatch != null) {
-            Log.i(TAG, "Cinemeta OK -> title='${cinemetaMatch.title}' imdb=${cinemetaMatch.imdbId} type=${cinemetaMatch.mediaType}")
-            return cinemetaMatch
+        // 2. Respaldo automático en Cinemeta (solo si ya está en alfabeto latino; Cinemeta no indexa kanji)
+        if (!containsJapanese(searchTitle)) {
+            val cinemetaMatch = resolveViaCinemeta(searchTitle, hintType, yearHint)
+            if (cinemetaMatch != null) {
+                Log.i(TAG, "Cinemeta OK -> title='${cinemetaMatch.title}' imdb=${cinemetaMatch.imdbId} type=${cinemetaMatch.mediaType}")
+                return cinemetaMatch
+            }
+        } else {
+            Log.w(TAG, "Cinemeta omitido: '$searchTitle' sigue en japonés y no hubo traducción ni TMDb key")
         }
 
         return null
+    }
+
+    private fun stripSeasonSuffix(raw: String): String {
+        return raw
+            .replace(Regex("""[\s　]+(第\s*\d+\s*期|シーズン\s*\d+|Season\s*\d+|Temporada\s*\d+|Part\s*\d+|パート\s*\d+).*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""[\s　]+(完結編|最終章|新章)$"""), "")
+            .trim()
+    }
+
+    private fun containsJapanese(text: String): Boolean {
+        return Regex("""[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]""").containsMatchIn(text)
+    }
+
+    private suspend fun resolveJapaneseViaJikan(jpTitle: String, hintType: String?): String? {
+        return try {
+            val builder = HttpUrl.Builder()
+                .scheme("https")
+                .host("api.jikan.moe")
+                .addPathSegments("v4/anime")
+                .addQueryParameter("q", jpTitle)
+                .addQueryParameter("limit", "5")
+
+            if (hintType.equals("movie", ignoreCase = true)) {
+                builder.addQueryParameter("type", "movie")
+            } else if (hintType.equals("series", ignoreCase = true) || hintType.equals("tv", ignoreCase = true)) {
+                builder.addQueryParameter("type", "tv")
+            }
+
+            val body = FlavorWebNetwork.fetchCatalogJson(builder.build().toString()) ?: return null
+            val data = JSONObject(body).optJSONArray("data") ?: return null
+            if (data.length() == 0) return null
+
+            // Buscar el anime base que coincida mejor con el título japonés original
+            for (i in 0 until data.length()) {
+                val item = data.optJSONObject(i) ?: continue
+                val titleJp = item.optString("title_japanese", "").trim()
+                val titleEn = item.optString("title_english", "").takeIf { it.isNotBlank() && it != "null" }
+                val titleDefault = item.optString("title", "").takeIf { it.isNotBlank() && it != "null" }
+
+                if (titleJp.equals(jpTitle, ignoreCase = true) || titleJp.startsWith(jpTitle)) {
+                    return titleEn ?: titleDefault
+                }
+            }
+
+            // Fallback al primer resultado de Jikan
+            val first = data.getJSONObject(0)
+            first.optString("title_english").takeIf { it.isNotBlank() && it != "null" }
+                ?: first.optString("title").takeIf { it.isNotBlank() && it != "null" }
+        } catch (e: Exception) {
+            Log.w(TAG, "Error Jikan: ${e.message}")
+            null
+        }
     }
 
     private suspend fun resolveViaTmdb(
         apiKey: String,
         cleanTitle: String,
         hintType: String?,
-        yearHint: String?
+        yearHint: String?,
+        language: String = "en-US"
     ): CatalogMatch? {
         return try {
             val searchUrl = HttpUrl.Builder()
@@ -57,6 +128,7 @@ object CatalogMatchResolver {
                 .addPathSegments("3/search/multi")
                 .addQueryParameter("api_key", apiKey)
                 .addQueryParameter("query", cleanTitle)
+                .addQueryParameter("language", language)
                 .addQueryParameter("include_adult", "false")
                 .build()
                 .toString()
@@ -67,7 +139,8 @@ object CatalogMatchResolver {
 
             var bestObj: JSONObject? = null
             var bestScore = Int.MIN_VALUE
-            val normQuery = cleanTitle.lowercase(Locale.US).replace(Regex("""[^a-z0-9]+"""), " ").trim()
+            // Preserva letras Unicode (\p{L}) y números (\p{N}) para no borrar kanji/kana
+            val normQuery = cleanTitle.lowercase(Locale.US).replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
 
             for (i in 0 until results.length()) {
                 val item = results.optJSONObject(i) ?: continue
@@ -79,6 +152,12 @@ object CatalogMatchResolver {
                 } else {
                     item.optString("name", "")
                 }.trim()
+                val originalTitle = if (mediaType == "movie") {
+                    item.optString("original_title", "")
+                } else {
+                    item.optString("original_name", "")
+                }.trim()
+
                 val id = item.optLong("id", -1L)
                 if (candidateTitle.isBlank() || id <= 0L) continue
 
@@ -89,10 +168,12 @@ object CatalogMatchResolver {
                 }
                 val year = if (dateStr.length >= 4) dateStr.substring(0, 4) else ""
 
-                val normCand = candidateTitle.lowercase(Locale.US).replace(Regex("""[^a-z0-9]+"""), " ").trim()
+                val normCand = candidateTitle.lowercase(Locale.US).replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+                val normOrig = originalTitle.lowercase(Locale.US).replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+
                 var score = when {
-                    normCand == normQuery -> 1000
-                    normCand.contains(normQuery) || normQuery.contains(normCand) -> 600
+                    normQuery.isNotEmpty() && (normCand == normQuery || normOrig == normQuery) -> 1000
+                    normQuery.isNotEmpty() && (normCand.contains(normQuery) || normQuery.contains(normCand) || normOrig.contains(normQuery)) -> 600
                     else -> 100
                 }
                 if (!hintType.isNullOrBlank()) {
@@ -126,7 +207,7 @@ object CatalogMatchResolver {
 
             val streamType = if (tmdbMedia == "tv") "series" else "movie"
             val resolvedTitle = if (tmdbMedia == "movie") {
-                chosen.optString("title", cleanTitle)
+                chosen.optString("original_title", "").ifBlank { chosen.optString("title", cleanTitle) }
             } else {
                 chosen.optString("name", cleanTitle)
             }.trim().ifBlank { cleanTitle }
@@ -158,34 +239,31 @@ object CatalogMatchResolver {
                     .addPathSegment("search=$cleanTitle.json")
                     .build()
                     .toString()
-
-                val body = FlavorWebNetwork.fetchCatalogJson(cinemetaUrl) ?: continue
-                val metas = JSONObject(body).optJSONArray("metas") ?: continue
-
-                if (!yearHint.isNullOrBlank()) {
-                    for (i in 0 until metas.length()) {
-                        val item = metas.optJSONObject(i) ?: continue
-                        val imdb = item.optString("imdb_id").ifBlank { item.optString("id") }.trim()
-                        val releaseInfo = item.optString("releaseInfo", "")
-                        if (imdb.matches(Regex("""tt\d+""")) && releaseInfo.contains(yearHint)) {
-                            val name = item.optString("name", cleanTitle).trim().ifBlank { cleanTitle }
-                            return CatalogMatch(title = name, imdbId = imdb, mediaType = type)
-                        }
-                    }
-                }
-
-                for (i in 0 until metas.length()) {
-                    val item = metas.optJSONObject(i) ?: continue
-                    val imdb = item.optString("imdb_id").ifBlank { item.optString("id") }.trim()
-                    if (imdb.matches(Regex("""tt\d+"""))) {
-                        val name = item.optString("name", cleanTitle).trim().ifBlank { cleanTitle }
-                        return CatalogMatch(title = name, imdbId = imdb, mediaType = type)
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error Cinemeta ($type): ${e.message}")
-            }
-        }
-        return null
-    }
+val body = FlavorWebNetwork.fetchCatalogJson(cinemetaUrl) ?: continue
+val metas = JSONObject(body).optJSONArray("metas") ?: continue
+if (!yearHint.isNullOrBlank()) {
+for (i in 0 until metas.length()) {
+val item = metas.optJSONObject(i) ?: continue
+val imdb = item.optString("imdb_id").ifBlank { item.optString("id") }.trim()
+val releaseInfo = item.optString("releaseInfo", "")
+if (imdb.matches(Regex("""tt\d+""")) && releaseInfo.contains(yearHint)) {
+val name = item.optString("name", cleanTitle).trim().ifBlank { cleanTitle }
+return CatalogMatch(title = name, imdbId = imdb, mediaType = type)
+}
+}
+}
+for (i in 0 until metas.length()) {
+val item = metas.optJSONObject(i) ?: continue
+val imdb = item.optString("imdb_id").ifBlank { item.optString("id") }.trim()
+if (imdb.matches(Regex("""tt\d+"""))) {
+val name = item.optString("name", cleanTitle).trim().ifBlank { cleanTitle }
+return CatalogMatch(title = name, imdbId = imdb, mediaType = type)
+}
+}
+} catch (e: Exception) {
+Log.e(TAG, "Error Cinemeta ($type): ${e.message}")
+}
+}
+return null
+}
 }
