@@ -37,7 +37,7 @@ class HuluDlResolver(context: Context) : FlavorDlResolver {
         }
 
         val webUrl = if (rawUri.scheme.equals("hulu", true) || rawUri.scheme.equals("happyon", true)) {
-            "https://hulu.jp{path.trimStart('/')}"
+            "https://www.hulu.jp{path.trimStart('/')}"
         } else {
             rawUri.toString()
         }
