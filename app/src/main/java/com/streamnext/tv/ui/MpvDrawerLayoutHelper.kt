@@ -56,7 +56,7 @@ class MpvDrawerLayoutHelper(
             roundedMaskOverlay.bringToFront()
             engine?.setDrawerMode(true)
         } else {
-            if (drawerContainer.visibility == View.VISIBLE) {
+            if (drawerContainer.visibility != View.GONE) {
                 drawerContainer.visibility = View.GONE
             }
             roundedMaskOverlay.visibility = View.GONE
