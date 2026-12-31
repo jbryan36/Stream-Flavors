@@ -164,8 +164,16 @@ class NextEngine(context: Context) {
      */
     private fun fetchCinemetaSeries(seriesTt: String, season: Int, currentEpisode: Int): List<NextItem> {
         return try {
-            val body = executeGet("https://strem.io")
-                ?: return emptyList()
+            val cinemetaUrl = Uri.Builder()
+                .scheme("https")
+                .authority("v3-cinemeta.strem.io")
+                .appendPath("meta")
+                .appendPath("series")
+                .appendPath("$seriesTt.json")
+                .build()
+                .toString()
+            val body = executeGet(cinemetaUrl) ?: return emptyList()
+            ?: return emptyList()
             val videos = JSONObject(body).optJSONObject("meta")?.optJSONArray("videos")
                 ?: return emptyList()
 
@@ -202,31 +210,58 @@ class NextEngine(context: Context) {
         }
     }
 
-    /**
+        /**
      * COMODÍN PELÍCULAS: TMDB Collection por tt
      */
     private fun fetchTmdbCollectionByTt(currentTt: String, apiKey: String): List<NextItem> {
         return try {
-            val findJson = executeGet(
-                "https://themoviedb.org"
-            ) ?: return emptyList()
+            val findUrl = Uri.Builder()
+                .scheme("https")
+                .authority("api.themoviedb.org")
+                .appendPath("3")
+                .appendPath("find")
+                .appendPath(currentTt)
+                .appendQueryParameter("api_key", apiKey)
+                .appendQueryParameter("external_source", "imdb_id")
+                .build()
+                .toString()
+
+            val findJson = executeGet(findUrl) ?: return emptyList()
             val movieResults = JSONObject(findJson).optJSONArray("movie_results") ?: return emptyList()
             if (movieResults.length() == 0) return emptyList()
 
             val tmdbMovieId = movieResults.getJSONObject(0).optInt("id", -1)
             if (tmdbMovieId == -1) return emptyList()
 
-            val detailJson = executeGet(
-                "https://themoviedb.org"
-            ) ?: return emptyList()
+            val detailUrl = Uri.Builder()
+                .scheme("https")
+                .authority("api.themoviedb.org")
+                .appendPath("3")
+                .appendPath("movie")
+                .appendPath(tmdbMovieId.toString())
+                .appendQueryParameter("api_key", apiKey)
+                .appendQueryParameter("language", "es-ES")
+                .build()
+                .toString()
+
+            val detailJson = executeGet(detailUrl) ?: return emptyList()
             val collectionId = JSONObject(detailJson)
                 .optJSONObject("belongs_to_collection")
                 ?.optInt("id", -1) ?: -1
             if (collectionId == -1) return emptyList()
 
-            val colJson = executeGet(
-                "https://themoviedb.org"
-            ) ?: return emptyList()
+            val colUrl = Uri.Builder()
+                .scheme("https")
+                .authority("api.themoviedb.org")
+                .appendPath("3")
+                .appendPath("collection")
+                .appendPath(collectionId.toString())
+                .appendQueryParameter("api_key", apiKey)
+                .appendQueryParameter("language", "es-ES")
+                .build()
+                .toString()
+
+            val colJson = executeGet(colUrl) ?: return emptyList()
             val parts = JSONObject(colJson).optJSONArray("parts") ?: return emptyList()
 
             val sortedParts = mutableListOf<JSONObject>()
@@ -240,124 +275,156 @@ class NextEngine(context: Context) {
                 val partTmdbId = part.optInt("id", -1)
                 val partTitle = part.optString("title", "")
                 val year = part.optString("release_date", "").take(4).ifBlank { "Saga" }
-                val backdrop = part.optString("backdrop_path", "").let {
-                    if (it.isNotBlank() && it != "null") "https://tmdb.org" else null
+                val rawBackdrop = part.optString("backdrop_path", "")
+                val backdrop = if (rawBackdrop.isNotBlank() && rawBackdrop != "null") {
+                    "https://tmdb.org"
+                } else {
+                    null
                 }
 
-                val extJson = executeGet(
-                    "https://themoviedb.org"
-                ) ?: continue
+                val extUrl = Uri.Builder()
+                    .scheme("https")
+                    .authority("api.themoviedb.org")
+                    .appendPath("3")
+                    .appendPath("movie")
+                    .appendPath(partTmdbId.toString())
+                    .appendQueryParameter("api_key", apiKey)
+                    .build()
+                    .toString()
+
+                val extJson = executeGet(extUrl) ?: continue
                 val partTt = JSONObject(extJson).optString("imdb_id", "")
-                    if (partTt.startsWith("tt") && partTitle.isNotBlank()) {
-                            items.add(
-                            NextItem(
+
+                if (partTt.startsWith("tt") && partTitle.isNotBlank()) {
+                    items.add(
+                        NextItem(
                             id = partTt,
                             badge = year,
                             title = partTitle,
                             thumbnailUrl = backdrop,
                             isCurrent = (partTt == currentTt),
                             payload = mapOf(
-                            "imdbId" to partTt,
-                            "title" to partTitle,
-                            "mediaType" to "movie"
+                                "imdbId" to partTt,
+                                "title" to partTitle,
+                                "mediaType" to "movie"
                             )
-                            )
-                            )
-                            }
-                            }
-                    if (items.size > 1) items else emptyList()
-                            } catch (_: Exception) {
-                            emptyList()
-                            }
-                            }
-                            /**
-                            * FALLBACK PELÍCULAS: Ficha directa por tt si no hay key o no pertenece a colección
-                            */
-        private fun fetchImdbConnectionsByTt(currentTt: String, rawTitle: String): List {
-                            return try {
-                            val req = Request.Builder()
-                            .url("imdb.com")
-                            .header(
-                            "User-Agent",
-                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-                            )
-                            .header("Accept-Language", "es-ES,es;q=0.9,en;q=0.8")
-                            .build()
-                            client.newCall(req).execute().use { resp ->
-                            if (!resp.isSuccessful) return emptyList()
-                            val html = resp.body?.string() ?: return emptyList()
-                            val linkRegex = Regex(
-                            """href="/title/(tt\d+)/[^"]"[^>]>([^<]{2,100})""",
-                            RegexOption.IGNORE_CASE
-                            )
-                            val seen = linkedMapOf<String, NextItem>()
-                            seen[currentTt] = NextItem(
-                            id = currentTt,
-                            badge = "Actual",
-                            title = rawTitle,
-                            isCurrent = true,
-                            payload = mapOf(
-                            "imdbId" to currentTt,
-                            "title" to rawTitle,
-                            "mediaType" to "movie"
-                            )
-                            )
-                            for (match in linkRegex.findAll(html)) {
-                            val foundTt = match.groupValues[1]
-                            val foundTitle = match.groupValues[2].trim()
-                            if (foundTt != currentTt && !seen.containsKey(foundTt) && isValidTitle(foundTitle)) {
-                            seen[foundTt] = NextItem(
+                        )
+                    )
+                }
+            }
+            if (items.size > 1) items else emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /**
+     * FALLBACK PELÍCULAS: Ficha directa por tt si no hay key o no pertenece a colección
+     */
+    private fun fetchImdbConnectionsByTt(currentTt: String, rawTitle: String): List<NextItem> {
+        return try {
+            val imdbUrl = Uri.Builder()
+                .scheme("https")
+                .authority("www.imdb.com")
+                .appendPath("title")
+                .appendPath(currentTt)
+                .appendPath("")
+                .build()
+                .toString()
+
+            val req = Request.Builder()
+                .url(imdbUrl)
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                )
+                .header("Accept-Language", "es-ES,es;q=0.9,en;q=0.8")
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val html = resp.body?.string() ?: return emptyList()
+
+                val linkRegex = Regex(
+                    """href="/title/(tt\d+)/[^"]*"[^>]*>([^<]{2,100})</a>""",
+                    RegexOption.IGNORE_CASE
+                )
+
+                val seen = linkedMapOf<String, NextItem>()
+                seen[currentTt] = NextItem(
+                    id = currentTt,
+                    badge = "Actual",
+                    title = rawTitle,
+                    isCurrent = true,
+                    payload = mapOf(
+                        "imdbId" to currentTt,
+                        "title" to rawTitle,
+                        "mediaType" to "movie"
+                    )
+                )
+
+                for (match in linkRegex.findAll(html)) {
+                    val foundTt = match.groupValues[1]
+                    val foundTitle = match.groupValues[2].trim()
+
+                    if (foundTt != currentTt && !seen.containsKey(foundTt) && isValidTitle(foundTitle)) {
+                        seen[foundTt] = NextItem(
                             id = foundTt,
                             badge = "Relacionada",
                             title = foundTitle,
                             isCurrent = false,
                             payload = mapOf(
-                            "imdbId" to foundTt,
-                            "title" to foundTitle,
-                            "mediaType" to "movie"
+                                "imdbId" to foundTt,
+                                "title" to foundTitle,
+                                "mediaType" to "movie"
                             )
-                            )
-                            }
-                            if (seen.size >= 8) break
-                            }
-                            val list = seen.values.toList()
-                            if (list.size > 1) list else emptyList()
-                            }
-                            } catch (_: Exception) {
-                            emptyList()
-                            }
-                            }
-            private fun executeGet(url: String): String? {
-                            val req = Request.Builder()
-                            .url(url)
-                            .header("User-Agent", "Mozilla/5.0")
-                            .build()
-                            return client.newCall(req).execute().use { resp ->
-                            if (resp.isSuccessful) resp.body?.string() else null
-                            }
-                            }
-            private fun isValidTitle(text: String): Boolean {
-                            val ignored = listOf("IMDb", "See more", "Ver más", "Edit", "Editar", "Full cast", "User reviews")
-                            return text.length in 2..90 && ignored.none { text.equals(it, ignoreCase = true) }
-                            }
-                            private fun markCurrent(
-                            list: List,
-                            currentTt: String,
-                            currentEpisode: Int,
-                            isSeries: Boolean
-                            ): List {
-                            return list.map { item ->
-                            val active = if (isSeries) {
-                            item.id.endsWith(":$currentEpisode")
-                            } else {
-                            item.id == currentTt
-                            }
-                            item.copy(isCurrent = active)
-                            }
-                            }
-                            fun clear() {
-                            sessionCache.clear()
-                            client.dispatcher.cancelAll()
-                            scope.cancel()
-                            }
-                            }
+                        )
+                    }
+                    if (seen.size >= 8) break
+                }
+
+                val list = seen.values.toList()
+                if (list.size > 1) list else emptyList()
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun executeGet(url: String): String? {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Mozilla/5.0")
+            .build()
+        return client.newCall(req).execute().use { resp ->
+            if (resp.isSuccessful) resp.body?.string() else null
+        }
+    }
+
+    private fun isValidTitle(text: String): Boolean {
+        val ignored = listOf("IMDb", "See more", "Ver más", "Edit", "Editar", "Full cast", "User reviews")
+        return text.length in 2..90 && ignored.none { text.equals(it, ignoreCase = true) }
+    }
+
+    private fun markCurrent(
+        list: List<NextItem>,
+        currentTt: String,
+        currentEpisode: Int,
+        isSeries: Boolean
+    ): List<NextItem> {
+        return list.map { item ->
+            val active = if (isSeries) {
+                item.id.endsWith(":$currentEpisode")
+            } else {
+                item.id == currentTt
+            }
+            item.copy(isCurrent = active)
+        }
+    }
+
+    fun clear() {
+        sessionCache.clear()
+        client.dispatcher.cancelAll()
+        scope.cancel()
+    }
+}
