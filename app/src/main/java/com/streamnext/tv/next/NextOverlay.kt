@@ -123,7 +123,7 @@ class NextOverlay(
     }
 
     fun show() {
-        if isVisible) return
+        if (isVisible) return
 
         previousFocusView = rootContainer.findFocus()
         overlayContainer.visibility = View.VISIBLE
