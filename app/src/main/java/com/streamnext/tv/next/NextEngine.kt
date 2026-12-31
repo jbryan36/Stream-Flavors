@@ -1,0 +1,305 @@
+package com.streamnext.tv.next
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class NextEngine(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    // Memoria 100% volátil: vive solo mientras el player está abierto
+    private val sessionCache = mutableMapOf<String, List<NextItem>>()
+
+    fun loadForPlayback(
+        imdbId: String,
+        mediaType: String, // "movie" o "series"
+        rawTitle: String,
+        season: Int = 1,
+        currentEpisode: Int = 1,
+        onReady: (sectionTitle: String, items: List<NextItem>) -> Unit
+    ) {
+        val cleanTt = imdbId.trim().substringBefore(":")
+        if (!cleanTt.startsWith("tt")) return
+
+        val isSeries = mediaType.equals("series", ignoreCase = true)
+        val cacheKey = "${mediaType}_${cleanTt}_s$season"
+
+        sessionCache[cacheKey]?.let { cached ->
+            val updated = markCurrent(cached, cleanTt, currentEpisode, isSeries)
+            val header = if (isSeries) "Temporada $season" else "Más de esta saga"
+            onReady(header, updated)
+            return
+        }
+
+        scope.launch {
+            val result = if (isSeries) {
+                fetchCinemetaSeries(cleanTt, season, currentEpisode)
+            } else {
+                val apiKey = readTmdbKeyFromWatchNext()
+                val tmdbList = if (apiKey.isNotBlank()) {
+                    fetchTmdbCollectionByTt(cleanTt, apiKey)
+                } else {
+                    emptyList()
+                }
+                tmdbList.ifEmpty { fetchImdbConnectionsByTt(cleanTt, rawTitle) }
+            }
+
+            if (result.isNotEmpty()) {
+                sessionCache[cacheKey] = result
+                val header = if (isSeries) "Temporada $season" else "Más de esta saga"
+                withContext(Dispatchers.Main) {
+                    onReady(header, result)
+                }
+            }
+        }
+    }
+
+    /**
+     * Lee tmdb_key directo del ContentProvider de WatchNext sin acoplar com.streamnext.tv.data
+     */
+    private fun readTmdbKeyFromWatchNext(): String {
+        return try {
+            val uri = Uri.parse("content://com.ytwatchnext.tv.player/config")
+            appContext.contentResolver.query(
+                uri,
+                arrayOf("tmdb_key"),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex("tmdb_key")
+                    if (idx >= 0) cursor.getString(idx).orEmpty().trim() else ""
+                } else ""
+            }.orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * SERIES: Cinemeta directo por tt
+     */
+    private fun fetchCinemetaSeries(seriesTt: String, season: Int, currentEpisode: Int): List<NextItem> {
+        return try {
+            val body = executeGet("https://strem.io")
+                ?: return emptyList()
+            val videos = JSONObject(body).optJSONObject("meta")?.optJSONArray("videos")
+                ?: return emptyList()
+
+            val list = mutableListOf<NextItem>()
+            for (i in 0 until videos.length()) {
+                val ep = videos.getJSONObject(i)
+                if (ep.optInt("season", -1) == season) {
+                    val epNum = ep.optInt("episode", i + 1)
+                    val epTitle = ep.optString("title", "Episodio $epNum")
+                    val epId = ep.optString("id", "$seriesTt:$season:$epNum")
+                    val thumb = ep.optString("thumbnail", "").ifBlank { null }
+
+                    list.add(
+                        NextItem(
+                            id = epId,
+                            badge = "T$season E$epNum",
+                            title = epTitle,
+                            thumbnailUrl = thumb,
+                            isCurrent = (epNum == currentEpisode),
+                            payload = mapOf(
+                                "imdbId" to seriesTt,
+                                "season" to season,
+                                "episode" to epNum,
+                                "title" to epTitle,
+                                "mediaType" to "series"
+                            )
+                        )
+                    )
+                }
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /**
+     * COMODÍN PELÍCULAS: TMDB Collection por tt
+     */
+    private fun fetchTmdbCollectionByTt(currentTt: String, apiKey: String): List<NextItem> {
+        return try {
+            val findJson = executeGet(
+                "https://themoviedb.org"
+            ) ?: return emptyList()
+            val movieResults = JSONObject(findJson).optJSONArray("movie_results") ?: return emptyList()
+            if (movieResults.length() == 0) return emptyList()
+
+            val tmdbMovieId = movieResults.getJSONObject(0).optInt("id", -1)
+            if (tmdbMovieId == -1) return emptyList()
+
+            val detailJson = executeGet(
+                "https://themoviedb.org"
+            ) ?: return emptyList()
+            val collectionId = JSONObject(detailJson)
+                .optJSONObject("belongs_to_collection")
+                ?.optInt("id", -1) ?: -1
+            if (collectionId == -1) return emptyList()
+
+            val colJson = executeGet(
+                "https://themoviedb.org"
+            ) ?: return emptyList()
+            val parts = JSONObject(colJson).optJSONArray("parts") ?: return emptyList()
+
+            val sortedParts = mutableListOf<JSONObject>()
+            for (i in 0 until parts.length()) {
+                sortedParts.add(parts.getJSONObject(i))
+            }
+            sortedParts.sortBy { it.optString("release_date", "9999-99-99") }
+
+            val items = mutableListOf<NextItem>()
+            for (part in sortedParts) {
+                val partTmdbId = part.optInt("id", -1)
+                val partTitle = part.optString("title", "")
+                val year = part.optString("release_date", "").take(4).ifBlank { "Saga" }
+                val backdrop = part.optString("backdrop_path", "").let {
+                    if (it.isNotBlank() && it != "null") "https://tmdb.org" else null
+                }
+
+                val extJson = executeGet(
+                    "https://themoviedb.org"
+                ) ?: continue
+                val partTt = JSONObject(extJson).optString("imdb_id", "")
+
+                if (partTt.startsWith("tt") && partTitle.isNotBlank()) {
+                    items.add(
+                        NextItem(
+                            id = partTt,
+                            badge = year,
+                            title = partTitle,
+                            thumbnailUrl = backdrop,
+                            isCurrent = (partTt == currentTt),
+                            payload = mapOf(
+                                "imdbId" to partTt,
+                                "title" to partTitle,
+                                "mediaType" to "movie"
+                            )
+                        )
+                    )
+                }
+            }
+            if (items.size > 1) items else emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    /**
+     * FALLBACK PELÍCULAS: Ficha directa por tt si no hay key o no pertenece a colección
+     */
+    private fun fetchImdbConnectionsByTt(currentTt: String, rawTitle: String): List<NextItem> {
+        return try {
+            val req = Request.Builder()
+                .url("https://imdb.com")
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                )
+                .header("Accept-Language", "es-ES,es;q=0.9,en;q=0.8")
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val html = resp.body?.string() ?: return emptyList()
+
+                val linkRegex = Regex(
+                    """href="/title/(tt\d+)/[^"]*"[^>]*>([^<]{2,100})</a>""",
+                    RegexOption.IGNORE_CASE
+                )
+
+                val seen = linkedMapOf<String, NextItem>()
+                seen[currentTt] = NextItem(
+                    id = currentTt,
+                    badge = "Actual",
+                    title = rawTitle,
+                    isCurrent = true,
+                    payload = mapOf(
+                        "imdbId" to currentTt,
+                        "title" to rawTitle,
+                        "mediaType" to "movie"
+                    )
+                )
+
+                for (match in linkRegex.findAll(html)) {
+                    val foundTt = match.groupValues[1]
+                    val foundTitle = match.groupValues[2].trim()
+
+                    if (foundTt != currentTt && !seen.containsKey(foundTt) && isValidTitle(foundTitle)) {
+                        seen[foundTt] = NextItem(
+                             id = foundTt,
+badge = "Relacionada",
+title = foundTitle,
+isCurrent = false,
+payload = mapOf(
+"imdbId" to foundTt,
+"title" to foundTitle,
+"mediaType" to "movie"
+)
+)
+}
+if (seen.size >= 8) break
+}
+val list = seen.values.toList()
+if (list.size > 1) list else emptyList()
+}
+} catch (_: Exception) {
+emptyList()
+}
+}
+private fun executeGet(url: String): String? {
+val req = Request.Builder()
+.url(url)
+.header("User-Agent", "Mozilla/5.0")
+.build()
+return client.newCall(req).execute().use { resp ->
+if (resp.isSuccessful) resp.body?.string() else null
+}
+}
+private fun isValidTitle(text: String): Boolean {
+val ignored = listOf("IMDb", "See more", "Ver más", "Edit", "Editar", "Full cast", "User reviews")
+return text.length in 2..90 && ignored.none { text.equals(it, ignoreCase = true) }
+}
+private fun markCurrent(
+list: List,
+currentTt: String,
+currentEpisode: Int,
+isSeries: Boolean
+): List {
+return list.map { item ->
+val active = if (isSeries) {
+item.id.endsWith(":$currentEpisode")
+} else {
+item.id == currentTt
+}
+item.copy(isCurrent = active)
+}
+}
+fun clear() {
+sessionCache.clear()
+client.dispatcher.cancelAll()
+scope.cancel()
+}
+}
