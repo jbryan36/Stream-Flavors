@@ -73,6 +73,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import android.view.animation.DecelerateInterpolator
+import com.streamnext.tv.next.NextOverlay
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
@@ -95,7 +96,8 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootSplitLayout: LinearLayout
-    private lateinit var playerContainer: FrameLayout
+    private lateinit var playerContainer: FrameLayou
+    private lateinit var nextOverlay: NextOverlay
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private enum class EngineMode { AUTO, EXOPLAYER, MPV }
     private var engineMode = EngineMode.AUTO
@@ -279,6 +281,26 @@ playerContainer.addView(
 tvUi = PlayerTvUi(this)
 tvUi.attachToRoot(playerContainer)
 
+nextOverlay = NextOverlay(
+    rootContainer = playerContainer,
+    onLaunchStremioLink = { stremioUri ->
+        saveCurrentProgress()
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(stremioUri)).apply {
+            setPackage(packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        startActivity(intent)
+        finish()
+    },
+    onVisibilityChanged = { visible ->
+        if (visible) {
+            mainHandler.removeCallbacks(hideControlsRunnable)
+        } else {
+            resetHideTimer()
+        }
+    }
+)
+
 settingsDrawer = PlayerSettingsDrawer(this) {
     toggleSettingsDrawer(false)
 }
@@ -441,6 +463,19 @@ private fun createPlayer(
         mediaIdentity = MediaIdentity.fromUri(uri)
         val fallbackTitle = sourceIntent.getStringExtra(EXTRA_STREAM_TITLE).orEmpty().trim()
         tvUi.updateTitle(mediaIdentity, fallbackTitle)
+
+        val id = mediaIdentity
+        val tt = id?.imdbId.orEmpty()
+        if (tt.startsWith("tt") && ::nextOverlay.isInitialized) {
+        val isEp = id?.isEpisode() == true
+            nextOverlay.bindMedia(
+               imdbId = tt,
+               mediaType = if (isEp) "series" else "movie",
+               rawTitle = fallbackTitle,
+               season = id?.season ?: 1,
+               currentEpisode = id?.episode ?: 1
+            )
+        }
 
         val showKey = getShowKey()
         val rememberedAudio = memory.getRememberedAudio(showKey)
@@ -1028,11 +1063,20 @@ private fun toggleSettingsDrawer(open: Boolean) {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val exo = player ?: return super.onKeyDown(keyCode, event)
-                if (settingsDrawer.isOpen) {
-                if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
-                    toggleSettingsDrawer(false)
-                    return true
-                    }
+
+        if (::nextOverlay.isInitialized && nextOverlay.isVisible) {
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                nextOverlay.hide()
+                return true
+            }
+            return super.onKeyDown(keyCode, event)
+        }
+
+        if (settingsDrawer.isOpen) {
+            if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                toggleSettingsDrawer(false)
+                return true
+            }
             return super.onKeyDown(keyCode, event)
         }
 
@@ -1066,6 +1110,14 @@ private fun toggleSettingsDrawer(open: Boolean) {
             if (keyCode == KeyEvent.KEYCODE_BACK) {
                 tvUi.hideControls()
                 return true
+            }
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && ::nextOverlay.isInitialized) {
+                val focused = currentFocus
+                // Si ya estás en los controles inferiores de tvUi y vuelves a bajar, abre NextOverlay
+                if (focused != null && focused.focusSearch(View.FOCUS_DOWN) == null) {
+                    nextOverlay.show()
+                    return true
+                }
             }
             resetHideTimer()
         }
@@ -1122,6 +1174,9 @@ private fun toggleSettingsDrawer(open: Boolean) {
         player = null
         playerView?.player = null
         backgroundExecutor.shutdownNow()
+        if (::nextOverlay.isInitialized) {
+             nextOverlay.release()
+        }
         super.onDestroy()
     }
 }
