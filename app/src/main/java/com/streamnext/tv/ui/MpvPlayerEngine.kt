@@ -125,8 +125,8 @@ class MpvPlayerEngine(
         if (!initialized || released) return
         if (open) {
             // Encoge el video al ~56% (2^-0.84) y lo alinea a la izquierda sin tocar el SurfaceView
-            mpvView.command("set", "video-zoom", "-0.52")
-            mpvView.command("set", "video-align-x", "-0.53")
+            mpvView.command("set", "video-zoom", "-0.22")
+            mpvView.command("set", "video-align-x", "-0.85")
             mpvView.command("set", "video-align-y", "0.0")
         } else {
             // Restaura pantalla completa centrada al instante
