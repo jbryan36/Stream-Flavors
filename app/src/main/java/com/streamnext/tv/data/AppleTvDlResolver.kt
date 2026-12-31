@@ -19,7 +19,7 @@ class AppleTvDlResolver(context: Context) : FlavorDlResolver {
 
     override fun canHandle(uri: Uri): Boolean {
         val host = uri.host?.lowercase().orEmpty()
-        return host.contains("apple.com")
+        return host.contains("tv.apple.com")
     }
 
     override suspend fun resolve(rawUri: Uri): DlResolvedMedia? = withContext(Dispatchers.IO) {
