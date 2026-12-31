@@ -96,7 +96,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
     private lateinit var rootSplitLayout: LinearLayout
-    private lateinit var playerContainer: FrameLayou
+    private lateinit var playerContainer: FrameLayout
     private lateinit var nextOverlay: NextOverlay
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private enum class EngineMode { AUTO, EXOPLAYER, MPV }
