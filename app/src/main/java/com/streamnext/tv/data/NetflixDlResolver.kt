@@ -124,10 +124,11 @@ class NetflixDlResolver(context: Context) {
         // Siempre transformar a /title/{id} (ficha pública)
         val webUrl = HttpUrl.Builder()
             .scheme("https")
-            .host("https://netflix.com")
+            .host("www.netflix.com")
             .addPathSegments("title/$netflixId")
             .build()
             .toString()
+
 
         val cacheKey = "netflix:$netflixId"
         return ParsedNetflixLink(webUrl = webUrl, cacheKey = cacheKey, netflixId = netflixId)
