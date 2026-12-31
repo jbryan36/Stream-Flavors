@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import com.streamnext.tv.ui.PlayerSettingsDrawer
 
 class MpvActivity : ComponentActivity() {
 
