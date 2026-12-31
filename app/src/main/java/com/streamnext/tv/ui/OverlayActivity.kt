@@ -70,7 +70,7 @@ class OverlayActivity : FragmentActivity() {
         }.getOrNull().orEmpty().ifBlank { "Addon" }
     }
 
-    private val dlRouter by lazy { UniversalDlRouter(this)}
+    private val dlRouter by lazy { UniversalDlRouter(this) }
 
     private val _uiState = MutableStateFlow(StreamUiState())
     val uiState: StateFlow<StreamUiState> = _uiState
