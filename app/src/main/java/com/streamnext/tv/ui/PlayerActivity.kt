@@ -295,8 +295,9 @@ nextOverlay = NextOverlay(
     onVisibilityChanged = { visible ->
         if (visible) {
             mainHandler.removeCallbacks(hideControlsRunnable)
+            tvUi.hideControls() // Esconde los controles mientras ves el carrusel
         } else {
-            resetHideTimer()
+            showControlsWithTimeout(autoHide = true) // Al cerrar con Atrás/Arriba, vuelve a mostrar tvUi
         }
     }
 )
