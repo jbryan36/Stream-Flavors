@@ -282,21 +282,22 @@ private fun isValidTitle(text: String): Boolean {
 val ignored = listOf("IMDb", "See more", "Ver más", "Edit", "Editar", "Full cast", "User reviews")
 return text.length in 2..90 && ignored.none { text.equals(it, ignoreCase = true) }
 }
-private fun markCurrent(
-list: List,
-currentTt: String,
-currentEpisode: Int,
-isSeries: Boolean
-): List {
-return list.map { item ->
-val active = if (isSeries) {
-item.id.endsWith(":$currentEpisode")
-} else {
-item.id == currentTt
-}
-item.copy(isCurrent = active)
-}
-}
+    private fun markCurrent(
+        list: List<NextItem>,
+        currentTt: String,
+        currentEpisode: Int,
+        isSeries: Boolean
+    ): List<NextItem> {
+        return list.map { item ->
+            val active = if (isSeries) {
+                item.id.endsWith(":$currentEpisode")
+            } else {
+                item.id == currentTt
+            }
+            item.copy(isCurrent = active)
+        }
+    }
+
 fun clear() {
 sessionCache.clear()
 client.dispatcher.cancelAll()
