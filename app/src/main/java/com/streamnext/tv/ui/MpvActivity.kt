@@ -34,6 +34,7 @@ class MpvActivity : ComponentActivity() {
     private lateinit var memory: TrackMemory
     private lateinit var rootFrame: FrameLayout
     private lateinit var playerContainer: FrameLayout
+    private lateinit var nextOverlay: com.streamnext.tv.next.NextOverlay
     private lateinit var settingsDrawer: PlayerSettingsDrawer
     private lateinit var layoutHelper: MpvDrawerLayoutHelper
     private var engine: MpvPlayerEngine? = null
@@ -123,6 +124,27 @@ class MpvActivity : ComponentActivity() {
         tvUi = PlayerTvUi(this)
         tvUi.attachToRoot(playerContainer)
 
+nextOverlay = com.streamnext.tv.next.NextOverlay(
+    rootContainer = playerContainer,
+    onLaunchStremioLink = { stremioUri ->
+        saveCurrentProgress()
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(stremioUri)).apply {
+            setPackage(packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        startActivity(intent)
+        finish()
+    },
+    onVisibilityChanged = { visible ->
+        if (visible) {
+            mainHandler.removeCallbacks(hideControlsRunnable)
+            tvUi.hideControls()
+        } else {
+            showControlsWithTimeout(autoHide = true)
+        }
+    }
+)
+
         settingsDrawer = PlayerSettingsDrawer(this) {
             // Esto se ejecuta automáticamente cuando termina la animación de cierre (260ms)
             layoutHelper.applyDrawerState(false, engine)
@@ -168,6 +190,19 @@ class MpvActivity : ComponentActivity() {
             ?.takeIf { it.isNotBlank() }
             ?: PlaybackSession.streamTitle.trim()
         tvUi.updateTitle(mediaIdentity, fallbackTitle)
+        val id = mediaIdentity
+val tt = id?.imdbId.orEmpty()
+val isEp = id?.isEpisode() == true || Regex("(?i)S\\d+E\\d+|\\d+x\\d+").containsMatchIn(fallbackTitle)
+if (::nextOverlay.isInitialized) {
+    nextOverlay.bindMedia(
+        imdbId = tt,
+        mediaType = if (isEp) "series" else "movie",
+        rawTitle = fallbackTitle,
+        season = id?.season ?: 1,
+        currentEpisode = id?.episode ?: 1
+    )
+}
+
 
         engine?.release()
         val mpv = MpvPlayerEngine(this, playerContainer, null)
@@ -464,6 +499,13 @@ showControlsWithTimeout(autoHide = playing)
 return true
 }
 }
+if (::nextOverlay.isInitialized && nextOverlay.isVisible) {
+    if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+        nextOverlay.hide()
+        return true
+    }
+    return super.onKeyDown(keyCode, event)
+}
 if (!tvUi.isVisible) {
 when (keyCode) {
 KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
@@ -480,6 +522,14 @@ return true
 }
 }
 } else {
+if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && ::nextOverlay.isInitialized) {
+    val focused = currentFocus
+    val nextDown = focused?.focusSearch(View.FOCUS_DOWN)
+    if (nextDown == null || nextDown == focused) {
+        nextOverlay.show()
+        return true
+    }
+}
 if (keyCode == KeyEvent.KEYCODE_BACK) {
 tvUi.hideControls()
 return true
@@ -591,6 +641,9 @@ mainHandler.removeCallbacksAndMessages(null)
 backgroundExecutor.shutdownNow()
 engine?.release()
 engine = null
+if (::nextOverlay.isInitialized) {
+    nextOverlay.release()
+}
 super.onDestroy()
 }
 }
