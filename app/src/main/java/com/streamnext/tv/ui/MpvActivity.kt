@@ -549,7 +549,7 @@ private fun getShowKey(): String {
 val id = mediaIdentity
 if (id != null && !id.imdbId.isNullOrBlank()) return id.imdbId
 val title = intent.getStringExtra(PlayerActivity.EXTRA_STREAM_TITLE).orEmpty().trim()
-val baseTitle = title.replace(Regex("(?i)[sS]\d+.[eE]\d+."), "").trim()
+val baseTitle = title.replace(Regex("""(?i)[sS]\d+.*[eE]\d+.*"""), "").trim()
 return if (baseTitle.isNotBlank()) baseTitle.hashCode().toString() else getMediaKey()
 }
 private fun saveCurrentProgress() {
