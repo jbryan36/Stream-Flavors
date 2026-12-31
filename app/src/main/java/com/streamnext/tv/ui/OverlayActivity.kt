@@ -23,7 +23,6 @@ import com.streamnext.tv.R
 import com.streamnext.tv.data.AddonStream
 import com.streamnext.tv.data.SeriesMetaClient
 import com.streamnext.tv.data.SingleAddonResolver
-import com.streamnext.tv.data.FlavorDlResolver
 import com.streamnext.tv.data.StreamTextParser
 import com.streamnext.tv.data.TmdbClient
 import com.streamnext.tv.data.WatchNextConfigReader
@@ -71,7 +70,7 @@ class OverlayActivity : FragmentActivity() {
         }.getOrNull().orEmpty().ifBlank { "Addon" }
     }
 
-    private val primeDlResolver by lazy { com.streamnext.tv.data.PrimeDlResolver(this) }
+    private val dlRouter by lazy { UniversalDlRouter(this)}
 
     private val _uiState = MutableStateFlow(StreamUiState())
     val uiState: StateFlow<StreamUiState> = _uiState
@@ -182,25 +181,26 @@ class OverlayActivity : FragmentActivity() {
         }
 
         // PRIMERO: Interceptar Amazon / Prime Video antes del filtro stremio://
-        if (primeDlResolver.canHandle(dataUri)) {
+        if (dlRouter.canHandle(dataUri)) {
             _uiState.value = StreamUiState(
                 badgeType = StatusBadgeType.LOADING,
-                badgeText = "Prime DL",
-                statusDetail = "Resolviendo: $dataUri",
+                badgeText = "Resolviendo",
+                statusDetail = "Buscando título en catálogo...",
                 isPlayEnabled = false
             )
             fetchJob?.cancel()
             fetchJob = lifecycleScope.launch {
-                val resolved = primeDlResolver.resolve(dataUri)
+                val resolved = dlRouter.resolve(dataUri)
                 if (resolved == null) {
                     _uiState.value = StreamUiState(
                         badgeType = StatusBadgeType.ERROR,
                         badgeText = "No encontrado",
-                        statusDetail = "Fallo con: $dataUri",
+                        statusDetail = "No se pudo resolver: $dataUri",
                         isPlayEnabled = false
                     )
                     return@launch
                 }
+
                 val isSeries = resolved.type.equals("series", ignoreCase = true)
                 val cleanImdb = resolved.imdbId.trim().substringBefore(":")
                 val stremioUri = if (isSeries) {
@@ -208,6 +208,7 @@ class OverlayActivity : FragmentActivity() {
                 } else {
                     android.net.Uri.parse("stremio:///detail/movie/$cleanImdb")
                 }
+
                 val enrichedIntent = Intent(incoming).apply {
                     data = stremioUri
                     putExtra(Intent.EXTRA_TITLE, resolved.title)
