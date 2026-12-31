@@ -1,39 +1,23 @@
 package com.streamnext.tv.ui
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.drawable.GradientDrawable
-import android.graphics.Typeface
-import android.hardware.display.DisplayManager
-import android.media.AudioManager
-import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.view.animation.PathInterpolator
-import android.util.TypedValue
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.core.view.updateLayoutParams
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -47,13 +31,9 @@ class MpvActivity : ComponentActivity() {
 
     private lateinit var tvUi: PlayerTvUi
     private lateinit var memory: TrackMemory
-    private lateinit var rootSplitLayout: LinearLayout
+    private lateinit var rootFrame: FrameLayout
     private lateinit var playerContainer: FrameLayout
-    private lateinit var holeMask: HoleMaskView
     private lateinit var settingsDrawer: PlayerSettingsDrawer
-    private var playerShrunk = false
-    private var holeAnim: ValueAnimator? = null
-    //  private var pendingExpandCommit = false
     private var engine: MpvPlayerEngine? = null
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
@@ -93,7 +73,7 @@ class MpvActivity : ComponentActivity() {
                             ?: intent.getLongExtra(EXTRA_START_POSITION_MS, -1L).takeIf { it > 0L }
                             ?: memory.getProgress(getMediaKey())
                         PlaybackSession.resumePositionMs = 0L
-                         if (startPos > 0L) {
+                        if (startPos > 0L) {
                             eng.seekTo(startPos)
                             Toast.makeText(
                                 this@MpvActivity,
@@ -134,22 +114,15 @@ class MpvActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         memory = TrackMemory(this)
 
-        rootSplitLayout = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(rootBackgroundColor)
+        rootFrame = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
         }
 
+        // Siempre fijo en MATCH_PARENT: nunca se redimensiona el SurfaceView de libmpv
         playerContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
 
-        holeMask = HoleMaskView(this)
-        holeMask.visibility = View.GONE
-        LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-        
         tvUi = PlayerTvUi(this)
         tvUi.attachToRoot(playerContainer)
 
@@ -157,22 +130,23 @@ class MpvActivity : ComponentActivity() {
             toggleSettingsDrawer(false)
         }
 
-        rootSplitLayout.addView(
+        val drawerWidth = (resources.displayMetrics.widthPixels * 0.38f).toInt()
+        rootFrame.addView(
             playerContainer,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
-        rootSplitLayout.addView(
+        rootFrame.addView(
             settingsDrawer.container,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.38f)
+            FrameLayout.LayoutParams(drawerWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
         )
 
         setupUiListeners()
-        setContentView(rootSplitLayout)
+        setContentView(rootFrame)
 
         startPlayback(intent)
     }
 
-        private fun startPlayback(sourceIntent: Intent) {
+    private fun startPlayback(sourceIntent: Intent) {
         val url = sourceIntent.getStringExtra(PlayerActivity.EXTRA_STREAM_URL)
             ?.trim()
             ?.takeIf { it.isNotBlank() }
@@ -213,7 +187,7 @@ class MpvActivity : ComponentActivity() {
 
         showControlsWithTimeout(autoHide = true)
     }
-        
+
     private fun setupUiListeners() {
         tvUi.btnSkip85.setOnClickListener {
             engine?.seekBy(85_000L)
@@ -260,178 +234,20 @@ class MpvActivity : ComponentActivity() {
         })
     }
 
-    private val rootBackgroundColor = Color.parseColor("#121316")
-
-    private inner class HoleMaskView(ctx: Context) : View(ctx) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#121316")
-            style = Paint.Style.FILL
-        }
-        private val path = Path()
-
-        var holeLeft = 0f; var holeTop = 0f
-        var holeRight = 0f; var holeBottom = 0f
-        var holeRadius = 0f
-
-        fun setHole(l: Float, t: Float, r: Float, b: Float, radius: Float) {
-            holeLeft = l; holeTop = t; holeRight = r; holeBottom = b; holeRadius = radius
-            invalidate()
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat(); val h = height.toFloat()
-            if (w <= 0f || h <= 0f) return
-            path.reset()
-            path.fillType = Path.FillType.EVEN_ODD
-            path.addRect(0f, 0f, w, h, Path.Direction.CW)                       // todo el fondo
-            path.addRoundRect(holeLeft, holeTop, holeRight, holeBottom,
-                holeRadius, holeRadius, Path.Direction.CW)                      // agujero
-            canvas.drawPath(path, paint)
+    private fun toggleSettingsDrawer(open: Boolean) {
+        if (open) {
+            mainHandler.removeCallbacks(hideControlsRunnable)
+            tvUi.hideControls()
+            tvUi.floatingSkipButton.visibility = View.GONE
+            engine?.setDrawerMode(true)
+            openMainSettingsMenu()
+        } else {
+            if (settingsDrawer.isOpen) settingsDrawer.hide()
+            engine?.setDrawerMode(false)
+            showControlsWithTimeout(autoHide = true)
         }
     }
 
-private fun toggleSettingsDrawer(open: Boolean) {
-    val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
-
-    if (open) {
-        if (playerShrunk) return
-
-        val rootW = rootSplitLayout.width.toFloat()
-        val rootH = rootSplitLayout.height.toFloat()
-        val curW = playerContainer.width.toFloat()
-        val curH = playerContainer.height.toFloat()
-
-        mainHandler.removeCallbacks(hideControlsRunnable)
-        tvUi.hideControls()
-        tvUi.floatingSkipButton.visibility = View.GONE
-
-        lp.width = 0
-        lp.weight = 0.62f                       // ← valor real
-        lp.setMargins(dp(28), dp(104), dp(22), dp(104))
-        playerContainer.layoutParams = lp       // único relayout real de mpv
-
-        rootSplitLayout.setBackgroundColor(Color.parseColor("#121316"))
-        playerContainer.background = GradientDrawable().apply {
-            cornerRadius = dp(22).toFloat()
-            setColor(Color.BLACK)
-        }
-        playerContainer.clipToOutline = true
-
-        openMainSettingsMenu()
-
-        playerShrunk = true
-        val finalW = rootW * 0.62f - dp(50)
-        val finalH = rootH - dp(208)
-
-        holeMask.visibility = View.VISIBLE
-        holeMask.setHole(0f, 0f, rootW, rootH, 0f)
-
-        val s0 = if (finalW > 0f && curW > 0f) curW / finalW else 1f
-        playerContainer.animate().cancel()
-        playerContainer.pivotX = 0f
-        playerContainer.pivotY = finalH / 2f
-        playerContainer.scaleX = s0
-        playerContainer.scaleY = s0
-        playerContainer.translationX = -dp(28).toFloat()
-        playerContainer.translationY = 0f
-
-        animateHole(open = true, sFrom = s0)
-    } else {
-        // Cierre: hide() del drawer se encarga de su panel; aquí no hay estados pendientes
-        if (settingsDrawer.isOpen) settingsDrawer.hide()
-        if (!playerShrunk) return
-
-        val rootW = rootSplitLayout.width.toFloat()
-        val rootH = rootSplitLayout.height.toFloat()
-        val curW = playerContainer.width.toFloat()
-        val curH = playerContainer.height.toFloat()
-
-        playerShrunk = false
-
-        // Commit inmediato a pantalla completa (una sola reconfiguración de mpv)
-        lp.width = 0
-        lp.weight = 1f
-        lp.setMargins(0, 0, 0, 0)
-        playerContainer.layoutParams = lp
-
-        // Compensación visual: misma tarjeta, ahora crece hasta 1
-        val s1 = if (rootW > 0f && curW > 0f) curW / rootW else 1f
-        playerContainer.animate().cancel()
-        playerContainer.pivotX = 0f
-        playerContainer.pivotY = 0f
-        playerContainer.scaleX = s1
-        playerContainer.scaleY = s1
-        playerContainer.translationX = dp(28).toFloat()
-        playerContainer.translationY = dp(104).toFloat()
-
-        animateHole(open = false, sFrom = s1, curCardW = curW, curCardH = curH)
-    }
-}
-
-private fun animateHole(
-    open: Boolean,
-    sFrom: Float,
-    curCardW: Float = 0f,
-    curCardH: Float = 0f
-) {
-    val rootW = rootSplitLayout.width.toFloat()
-    val rootH = rootSplitLayout.height.toFloat()
-    val finalW = rootW * 0.62f - dp(50)
-    val finalH = rootH - dp(208)
-    val marginL = dp(28).toFloat()
-    val marginT = dp(104).toFloat()
-    val radius = dp(22).toFloat()
-
-    holeAnim?.cancel()
-    holeAnim = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 320
-        startDelay = if (open) 120 else 0
-        interpolator = if (open) PathInterpolator(0.2f, 0f, 0f, 1f)
-                       else PathInterpolator(0.4f, 0f, 0.2f, 1f)
-        addUpdateListener { va ->
-            val f = if (open) va.animatedFraction else 1f - va.animatedFraction
-            val s = sFrom + (1f - sFrom) * f
-
-            playerContainer.scaleX = s
-            playerContainer.scaleY = s
-
-            if (open) {
-                // visible rect de la tarjeta mientras crece
-                val w = finalW * s
-                val h = finalH * s
-                val left = marginL - dp(28) * (1f - f)
-                val top = marginT + finalH / 2f - h / 2f
-                holeMask.setHole(left, top, left + w, top + h, radius * f)
-            } else {
-                // visible rect del contenedor ya a pantalla completa pero escalado
-                val tx = dp(28).toFloat() * (1f - f)
-                val ty = dp(104).toFloat() * (1f - f)
-                holeMask.setHole(tx, ty, tx + rootW * s, ty + rootH * s, radius * f)
-            }
-        }
-        addListener(object : AnimatorListenerAdapter() {
-            override fun onAnimationEnd(a: Animator) {
-                if (open) {
-                    playerContainer.scaleX = 1f
-                    playerContainer.scaleY = 1f
-                    playerContainer.translationX = 0f
-                    playerContainer.translationY = 0f
-                    holeMask.setHole(marginL, marginT, marginL + finalW, marginT + finalH, radius)
-                } else {
-                    playerContainer.scaleX = 1f
-                    playerContainer.scaleY = 1f
-                    playerContainer.translationX = 0f
-                    playerContainer.translationY = 0f
-                    playerContainer.clipToOutline = false
-                    holeMask.visibility = View.GONE
-                    showControlsWithTimeout(autoHide = true)
-                }
-            }
-        })
-        start()
-    }
-}
-    
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
         val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
@@ -460,8 +276,8 @@ private fun animateHole(
 
         items.add(
             PlayerSettingsDrawer.SettingItem("resize", "⤢", "Ajustar pantalla", eng.currentResizeName(), false) {
-              val modeName = eng.cycleResizeMode()
-showOsdMessage("Pantalla: $modeName")
+                val modeName = eng.cycleResizeMode()
+                showOsdMessage("Pantalla: $modeName")
 openMainSettingsMenu("resize")
 }
 )
@@ -481,7 +297,7 @@ toggleSettingsDrawer(false)
 openInExternalPlayer()
 }
 )
-settingsDrawer.show("Configuración", items, delayMs = 120L, focusItemId = focusItemId)
+settingsDrawer.show("Configuración", items, delayMs = 80L, focusItemId = focusItemId)
 }
 private fun openTrackSubmenu(isAudio: Boolean, title: String) {
 val eng = engine ?: return
@@ -529,62 +345,58 @@ openMainSettingsMenu()
 }
 settingsDrawer.show(title, items)
 }
-    private fun openEngineSubmenu() {
-        val items = listOf(
-            PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu("engine") },
-            PlayerSettingsDrawer.SettingItem("engine_exo", "", "ExoPlayer", subtitle = "Cambiar a Media3", hasSubmenu = false) {
-            switchBackToExoPlayer()
-        },
-            PlayerSettingsDrawer.SettingItem("engine_mpv", "✓", "MPV", subtitle = "Motor actual", hasSubmenu = false) {
-            openMainSettingsMenu("engine")
-            }
-        )
-            settingsDrawer.show("Motor de reproducción", items)
-    }
-
-    private fun switchBackToExoPlayer() {
-        saveCurrentProgress()
-        PlaybackSession.setPreferredEngine(this, "EXOPLAYER")
-        PlaybackSession.resumePositionMs = engine?.getCurrentPosition() ?: 0L
-
-        val back = Intent(this, PlayerActivity::class.java).apply {
-            putExtra(PlayerActivity.EXTRA_STREAM_URL, currentUrl)
-            putExtra(
-                PlayerActivity.EXTRA_STREAM_TITLE,
-                intent.getStringExtra(PlayerActivity.EXTRA_STREAM_TITLE).orEmpty()
-            )
-            putExtra(
-                PlayerActivity.EXTRA_SUBTITLE_URL,
-                intent.getStringExtra(PlayerActivity.EXTRA_SUBTITLE_URL).orEmpty()
-            )
-            putStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_NAMES, ArrayList(sourceNames))
-            putStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_URLS, ArrayList(sourceUrls))
-        }
-        startActivity(back)
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
-        finish()
-    }
-    
-    private fun openStreamInfoSubmenu() {
-        val eng = engine ?: return
-        val displayHz: Float = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display?.mode?.refreshRate ?: 60f
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay.refreshRate
-        }).toFloat()
-        val hzText = String.format(Locale.US, "%.3f Hz", displayHz)
-
-        val items = listOf(
-            PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
-            PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", eng.getVideoSummary(), hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", eng.droppedFrames().toString(), hasSubmenu = false) {},
-            PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", eng.getAudioSummary(), hasSubmenu = false) {}
-        )
-        settingsDrawer.show("Info del stream", items)
-    }
+private fun openEngineSubmenu() {
+val items = listOf(
+PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu("engine") },
+PlayerSettingsDrawer.SettingItem("engine_exo", "", "ExoPlayer", subtitle = "Cambiar a Media3", hasSubmenu = false) {
+switchBackToExoPlayer()
+},
+PlayerSettingsDrawer.SettingItem("engine_mpv", "✓", "MPV", subtitle = "Motor actual", hasSubmenu = false) {
+openMainSettingsMenu("engine")
+}
+)
+settingsDrawer.show("Motor de reproducción", items)
+}
+private fun switchBackToExoPlayer() {
+saveCurrentProgress()
+PlaybackSession.setPreferredEngine(this, "EXOPLAYER")
+PlaybackSession.resumePositionMs = engine?.getCurrentPosition() ?: 0L
+val back = Intent(this, PlayerActivity::class.java).apply {
+putExtra(PlayerActivity.EXTRA_STREAM_URL, currentUrl)
+putExtra(
+PlayerActivity.EXTRA_STREAM_TITLE,
+intent.getStringExtra(PlayerActivity.EXTRA_STREAM_TITLE).orEmpty()
+)
+putExtra(
+PlayerActivity.EXTRA_SUBTITLE_URL,
+intent.getStringExtra(PlayerActivity.EXTRA_SUBTITLE_URL).orEmpty()
+)
+putStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_NAMES, ArrayList(sourceNames))
+putStringArrayListExtra(PlayerActivity.EXTRA_SOURCE_URLS, ArrayList(sourceUrls))
+}
+startActivity(back)
+@Suppress("DEPRECATION")
+overridePendingTransition(0, 0)
+finish()
+}
+private fun openStreamInfoSubmenu() {
+val eng = engine ?: return
+val displayHz: Float = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+display?.mode?.refreshRate ?: 60f
+} else {
+@Suppress("DEPRECATION")
+windowManager.defaultDisplay.refreshRate
+}).toFloat()
+val hzText = String.format(Locale.US, "%.3f Hz", displayHz)
+val items = listOf(
+PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() },
+PlayerSettingsDrawer.SettingItem("v_info", "HD", "Video", eng.getVideoSummary(), hasSubmenu = false) {},
+PlayerSettingsDrawer.SettingItem("hz_info", "⤢", "Tasa de refresco TV", hzText, hasSubmenu = false) {},
+PlayerSettingsDrawer.SettingItem("drop_info", "⚠", "Frames perdidos", eng.droppedFrames().toString(), hasSubmenu = false) {},
+PlayerSettingsDrawer.SettingItem("a_info", "♪", "Pista de audio", eng.getAudioSummary(), hasSubmenu = false) {}
+)
+settingsDrawer.show("Info del stream", items)
+}
 private fun openSourcesSubmenu() {
 val items = mutableListOf<PlayerSettingsDrawer.SettingItem>()
 items.add(PlayerSettingsDrawer.SettingItem("back", "←", "Volver", hasSubmenu = false) { openMainSettingsMenu() })
@@ -737,7 +549,7 @@ private fun getShowKey(): String {
 val id = mediaIdentity
 if (id != null && !id.imdbId.isNullOrBlank()) return id.imdbId
 val title = intent.getStringExtra(PlayerActivity.EXTRA_STREAM_TITLE).orEmpty().trim()
-val baseTitle = title.replace(Regex("(?i)[sS]\\d+.*[eE]\\d+.*"), "").trim()
+val baseTitle = title.replace(Regex("(?i)[sS]\d+.[eE]\d+."), "").trim()
 return if (baseTitle.isNotBlank()) baseTitle.hashCode().toString() else getMediaKey()
 }
 private fun saveCurrentProgress() {
@@ -762,8 +574,6 @@ mainHandler.removeCallbacks(clearOsdRunnable)
 tvUi.showOsd(text)
 mainHandler.postDelayed(clearOsdRunnable, 1200L)
 }
-private fun dp(value: Int): Int =
-TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 override fun onStart() {
 super.onStart()
 mainHandler.post(uiTicker)
