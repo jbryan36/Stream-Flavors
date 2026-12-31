@@ -121,6 +121,22 @@ class MpvPlayerEngine(
 
     fun currentResizeName(): String = panNames[resizeIndex]
 
+    fun setDrawerMode(open: Boolean) {
+        if (!initialized || released) return
+        if (open) {
+            // Encoge el video al ~56% (2^-0.84) y lo alinea a la izquierda sin tocar el SurfaceView
+            mpvView.command("set", "video-zoom", "-0.84")
+            mpvView.command("set", "video-align-x", "-0.85")
+            mpvView.command("set", "video-align-y", "0.0")
+        } else {
+            // Restaura pantalla completa centrada al instante
+            mpvView.command("set", "video-zoom", "0.0")
+            mpvView.command("set", "video-align-x", "0.0")
+            mpvView.command("set", "video-align-y", "0.0")
+        }
+    }
+
+
     fun getTracks(): List<MpvTrack> {
         if (!initialized || released) return emptyList()
         val count = mpvView.getProp<Int>("track-list/count") ?: 0
