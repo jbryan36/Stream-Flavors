@@ -159,7 +159,7 @@ class DisneyDlResolver(context: Context) {
     private fun resolveViaDisneySearch(cacheKey: String): DisneyHtmlMeta? {
         return try {
             // cacheKey es "disney:5f75f016-4d17-4ea1-81f3-5e36ac846946" (sin "entity-")
-            // authority SIN "https://" para que Uri.Builder construya https://duckduckgo.com...
+            // authority SIN "https://" para que Uri.Builder no codifique el esquema
             val ddgUrl = Uri.Builder()
                 .scheme("https")
                 .authority("https://duckduckgo.com")
@@ -249,44 +249,50 @@ class DisneyDlResolver(context: Context) {
         val cleanTitle = cleanDisneyTitle(decoded)
         if (cleanTitle.isBlank()) return null
 
-        val isSeries = html.contains(""@type":"TVSeries"", ignoreCase = true) ||
-html.contains("content="video.tv_show"", ignoreCase = true) ||
-html.contains("Season 1", ignoreCase = true) ||
-html.contains("Temporada 1", ignoreCase = true) ||
-html.contains("シーズン1")
-return DisneyHtmlMeta(title = cleanTitle, year = null, isSeries = isSeries)
+        val isSeries = html.contains(""""@type":"TVSeries"""", ignoreCase = true) ||
+            html.contains("""content="video.tv_show"""", ignoreCase = true) ||
+            html.contains("Season 1", ignoreCase = true) ||
+            html.contains("Temporada 1", ignoreCase = true) ||
+            html.contains("シーズン1")
+
+        return DisneyHtmlMeta(title = cleanTitle, year = null, isSeries = isSeries)
+    }
+
+    private fun isGenericDisneyTitle(raw: String): Boolean {
+        val t = raw.trim()
+        return t.equals("Disney+", ignoreCase = true) ||
+            t.equals("Disney Plus", ignoreCase = true) ||
+            t.contains("Stream Movies, TV Shows", ignoreCase = true) ||
+            t.contains("Stream with Multi Devices", ignoreCase = true) ||
+            t.contains("Download Anything You Want", ignoreCase = true) ||
+            t.contains("Movies and Shows", ignoreCase = true) ||
+            t.contains("Log In", ignoreCase = true) ||
+            t.contains("Iniciar sesión", ignoreCase = true) ||
+            t.contains("ログイン") ||
+            t.contains("ディズニープラス公式")
+    }
+
+    private fun cleanDisneyTitle(raw: String): String {
+        return raw
+            .replace(Regex("""^(Watch|Ver|Stream|劇場版)\s*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""を観る(\s*\|.*)?$"""), "")
+            .replace(Regex("""\s[-|•:]\s*(Disney\+|Disney Plus|ディズニープラス).*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\|\s*Full\s+(Movie|Series|Episodes).*$""", RegexOption.IGNORE_CASE), "")
+            .trim()
+    }
+
+    private fun serialize(item: DisneyResolved): String =
+        JSONObject().apply {
+            put("imdbId", item.imdbId)
+            put("type", item.type)
+            put("title", item.title)
+        }.toString()
+
+    private fun deserialize(raw: String): DisneyResolved? = try {
+        val o = JSONObject(raw)
+        DisneyResolved(o.getString("imdbId"), o.getString("type"), o.getString("title"))
+    } catch (_: Exception) {
+        null
+    }
 }
-private fun isGenericDisneyTitle(raw: String): Boolean {
-val t = raw.trim()
-return t.equals("Disney+", ignoreCase = true) ||
-t.equals("Disney Plus", ignoreCase = true) ||
-t.contains("Stream Movies, TV Shows", ignoreCase = true) ||
-t.contains("Stream with Multi Devices", ignoreCase = true) ||
-t.contains("Download Anything You Want", ignoreCase = true) ||
-t.contains("Movies and Shows", ignoreCase = true) ||
-t.contains("Log In", ignoreCase = true) ||
-t.contains("Iniciar sesión", ignoreCase = true) ||
-t.contains("ログイン") ||
-t.contains("ディズニープラス公式")
-}
-private fun cleanDisneyTitle(raw: String): String {
-return raw
-.replace(Regex("""^(Watch|Ver|Stream|劇場版)\s*""", RegexOption.IGNORE_CASE), "")
-.replace(Regex("""を観る(\s*|.)?$"""), "")
-.replace(Regex("""\s[-|•:]\s(Disney+|Disney Plus|ディズニープラス).$""", RegexOption.IGNORE_CASE), "")
-.replace(Regex("""\s|\sFull\s+(Movie|Series|Episodes).$""", RegexOption.IGNORE_CASE), "")
-.trim()
-}
-private fun serialize(item: DisneyResolved): String =
-JSONObject().apply {
-put("imdbId", item.imdbId)
-put("type", item.type)
-put("title", item.title)
-}.toString()
-private fun deserialize(raw: String): DisneyResolved? = try {
-val o = JSONObject(raw)
-DisneyResolved(o.getString("imdbId"), o.getString("type"), o.getString("title"))
-} catch (_: Exception) {
-null
-}
-}
+
