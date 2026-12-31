@@ -41,7 +41,7 @@ class MpvDrawerLayoutHelper(
         )
         rootView.addView(
             drawerContainer,
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.38f)
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         )
     }
 
