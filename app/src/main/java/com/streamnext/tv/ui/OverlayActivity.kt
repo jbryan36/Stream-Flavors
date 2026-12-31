@@ -25,6 +25,7 @@ import com.streamnext.tv.data.SeriesMetaClient
 import com.streamnext.tv.data.SingleAddonResolver
 import com.streamnext.tv.data.StreamTextParser
 import com.streamnext.tv.data.TmdbClient
+import com.streamnext.tv.data.UniversalDlRouter
 import com.streamnext.tv.data.WatchNextConfigReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
