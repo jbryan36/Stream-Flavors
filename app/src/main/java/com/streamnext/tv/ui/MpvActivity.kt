@@ -34,6 +34,7 @@ class MpvActivity : ComponentActivity() {
     private lateinit var rootFrame: FrameLayout
     private lateinit var playerContainer: FrameLayout
     private lateinit var settingsDrawer: PlayerSettingsDrawer
+    private lateinit var layoutHelper: MpvDrawerLayoutHelper
     private var engine: MpvPlayerEngine? = null
 
     private val backgroundExecutor = Executors.newSingleThreadExecutor()
@@ -126,9 +127,16 @@ class MpvActivity : ComponentActivity() {
         tvUi = PlayerTvUi(this)
         tvUi.attachToRoot(playerContainer)
 
+        // En MpvActivity.onCreate:
         settingsDrawer = PlayerSettingsDrawer(this) {
             toggleSettingsDrawer(false)
+        }.apply {
+            scaleVideo = false
         }
+
+        layoutHelper = MpvDrawerLayoutHelper(this, playerContainer, settingsDrawer)
+        setupUiListeners()
+        setContentView(layoutHelper.root)
 
         val drawerWidth = (resources.displayMetrics.widthPixels * 0.38f).toInt()
         rootFrame.addView(
@@ -235,18 +243,20 @@ class MpvActivity : ComponentActivity() {
     }
 
     private fun toggleSettingsDrawer(open: Boolean) {
-        if (open) {
-            mainHandler.removeCallbacks(hideControlsRunnable)
-            tvUi.hideControls()
-            tvUi.floatingSkipButton.visibility = View.GONE
-            engine?.setDrawerMode(true)
-            openMainSettingsMenu()
-        } else {
-            if (settingsDrawer.isOpen) settingsDrawer.hide()
-            engine?.setDrawerMode(false)
-            showControlsWithTimeout(autoHide = true)
-        }
+    if (open) {
+        mainHandler.removeCallbacks(hideControlsRunnable)
+        tvUi.hideControls()
+        tvUi.floatingSkipButton.visibility = View.GONE
+        layoutHelper.frame.visibility = View.VISIBLE
+        engine?.setDrawerMode(true)
+        openMainSettingsMenu()
+    } else {
+        if (settingsDrawer.isOpen) settingsDrawer.hide()
+        layoutHelper.frame.visibility = View.GONE
+        engine?.setDrawerMode(false)
+        showControlsWithTimeout(autoHide = true)
     }
+}
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
