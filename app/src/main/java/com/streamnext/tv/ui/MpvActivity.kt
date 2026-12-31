@@ -116,11 +116,6 @@ class MpvActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         memory = TrackMemory(this)
 
-        rootFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
-
-        // Siempre fijo en MATCH_PARENT: nunca se redimensiona el SurfaceView de libmpv
         playerContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
@@ -128,33 +123,22 @@ class MpvActivity : ComponentActivity() {
         tvUi = PlayerTvUi(this)
         tvUi.attachToRoot(playerContainer)
 
-        // En MpvActivity.onCreate:
         settingsDrawer = PlayerSettingsDrawer(this) {
-            toggleSettingsDrawer(false)
+            // Esto se ejecuta automáticamente cuando termina la animación de cierre (260ms)
+            layoutHelper.applyDrawerState(false, engine)
+            showControlsWithTimeout(autoHide = true)
         }.apply {
             scaleVideo = false
         }
 
         layoutHelper = MpvDrawerLayoutHelper(
-           this,
-           playerContainer,
-           settingsDrawer.container
-        )
-
-        setContentView(layoutHelper.rootView)
-
-        val drawerWidth = (resources.displayMetrics.widthPixels * 0.38f).toInt()
-        rootFrame.addView(
+            this,
             playerContainer,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        )
-        rootFrame.addView(
-            settingsDrawer.container,
-            FrameLayout.LayoutParams(drawerWidth, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END)
+            settingsDrawer.container
         )
 
         setupUiListeners()
-        setContentView(rootFrame)
+        setContentView(layoutHelper.rootView)
 
         startPlayback(intent)
     }
@@ -248,20 +232,21 @@ class MpvActivity : ComponentActivity() {
     }
 
     private fun toggleSettingsDrawer(open: Boolean) {
-    if (open) {
-        mainHandler.removeCallbacks(hideControlsRunnable)
-        tvUi.hideControls()
-        tvUi.floatingSkipButton.visibility = View.GONE
-        layoutHelper.frame.visibility = View.VISIBLE
-        engine?.setDrawerMode(true)
-        openMainSettingsMenu()
-    } else {
-        if (settingsDrawer.isOpen) settingsDrawer.hide()
-        layoutHelper.frame.visibility = View.GONE
-        engine?.setDrawerMode(false)
-        showControlsWithTimeout(autoHide = true)
+        if (open) {
+            mainHandler.removeCallbacks(hideControlsRunnable)
+            tvUi.hideControls()
+            tvUi.floatingSkipButton.visibility = View.GONE
+            layoutHelper.applyDrawerState(true, engine)
+            openMainSettingsMenu()
+        } else {
+            if (settingsDrawer.isOpen) {
+                settingsDrawer.hide() // Al terminar los 260ms llama a onClose arriba
+            } else {
+                layoutHelper.applyDrawerState(false, engine)
+                showControlsWithTimeout(autoHide = true)
+            }
+        }
     }
-}
 
     private fun openMainSettingsMenu(focusItemId: String? = null) {
         val eng = engine ?: return
@@ -312,7 +297,7 @@ toggleSettingsDrawer(false)
 openInExternalPlayer()
 }
 )
-settingsDrawer.show("Configuración", items, delayMs = 80L, focusItemId = focusItemId)
+settingsDrawer.show("Configuración", items, delayMs = 110L, focusItemId = focusItemId)
 }
 private fun openTrackSubmenu(isAudio: Boolean, title: String) {
 val eng = engine ?: return
