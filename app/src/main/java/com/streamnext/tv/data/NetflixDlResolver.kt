@@ -6,8 +6,9 @@ import android.text.Html
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl
+import okhttp3.Request
 import org.json.JSONObject
+import java.net.URLEncoder
 
 class NetflixDlResolver(context: Context) {
 
@@ -46,17 +47,17 @@ class NetflixDlResolver(context: Context) {
             return@withContext deserialize(saved)
         }
 
-        // 2. Vía A: HTML directo de Netflix (/title/{id})
+        // 2. Vía A: HTML directo de Netflix (igual que PrimeDlResolver)
         val html = FlavorWebNetwork.fetchHtml(parsed.webUrl)
         Log.d(TAG, "3A. Netflix HTML length=${html?.length ?: 0}")
         val directMeta = html?.let { extractNetflixMetadata(it) }
         Log.d(TAG, "3A. DirectMeta=$directMeta")
 
-        // 3. Vía B: Buscador libre (DuckDuckGo HTML) si Netflix devuelve login o bloqueo
+        // 3. Vía B (else): Búsqueda con palabra clave "netflix <id>" sin tocar FlavorWebNetwork
         val finalMeta = if (directMeta != null) {
             directMeta
         } else {
-            val searchMeta = resolveViaFreeSearch(parsed.netflixId)
+            val searchMeta = resolveViaNetflixSearch(parsed.netflixId)
             Log.d(TAG, "3B. SearchMeta (DuckDuckGo)=$searchMeta")
             searchMeta
         }
@@ -114,45 +115,61 @@ class NetflixDlResolver(context: Context) {
     private fun normalizeNetflixUri(uri: Uri): ParsedNetflixLink? {
         val full = uri.toString()
 
-        // Soporta rutas estándar (/title/80057281, /watch/80057281) y enlaces nflx:// con trackId/movieid
         val netflixId = Regex("""/(?:title|watch)/(\d+)""").find(full)?.groupValues?.getOrNull(1)
-            ?: uri.getQueryParameter("movieid")?.takeIf { it.all(Char::isDigit) }
+            ?: uri.getQueryParameter("movieid")?.takeIf { it.isNotBlank() && it.all(Char::isDigit) }
             ?: Regex("""(?:title|watch|movieid)[=/](\d+)""").find(full)?.groupValues?.getOrNull(1)
             ?: return null
 
-        // IMPORTANTE: Nunca usar /watch/{id} porque pide login.
-        // Siempre transformar a /title/{id} (ficha pública)
-        val webUrl = HttpUrl.Builder()
-            .scheme("https")
-            .host("www.netflix.com")
-            .addPathSegments("title/$netflixId")
-            .build()
-            .toString()
-
-
+        val webUrl = "https://netflix.com"
         val cacheKey = "netflix:$netflixId"
         return ParsedNetflixLink(webUrl = webUrl, cacheKey = cacheKey, netflixId = netflixId)
     }
 
-    private suspend fun resolveViaFreeSearch(netflixId: String): NetflixHtmlMeta? {
-        val searchHtml = FlavorWebNetwork.searchFreeWeb("netflix title $netflixId") ?: return null
-        val snippetTitle = Regex(
-            """<a[^>]+class=["']result__a["'][^>]*>(.*?)</a>""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-        ).find(searchHtml)?.groupValues?.getOrNull(1) ?: return null
+    private fun resolveViaNetflixSearch(netflixId: String): NetflixHtmlMeta? {
+        return try {
+            val encodedQuery = URLEncoder.encode("netflix $netflixId", "UTF-8")
+            val request = Request.Builder()
+                .url("https://duckduckgo.com")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "en-US,en;q=0.9,ja;q=0.8")
+                .build()
 
-        val decoded = Html.fromHtml(snippetTitle, Html.FROM_HTML_MODE_LEGACY).toString()
-        val clean = cleanNetflixTitle(decoded)
-        if (clean.isBlank()) return null
+            val searchHtml = FlavorWebNetwork.webClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) response.body?.string() else null
+            } ?: return null
 
-        val isSeries = decoded.contains("Season", ignoreCase = true) ||
-            decoded.contains("Temporada", ignoreCase = true) ||
-            decoded.contains("シーズン")
-        return NetflixHtmlMeta(title = clean, year = null, isSeries = isSeries)
+            val matches = Regex(
+                """<a[^>]+class=["']result__a["'][^>]*>(.*?)</a>""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            ).findAll(searchHtml)
+
+            for (match in matches) {
+                val rawSnippet = match.groupValues.getOrNull(1) ?: continue
+                val decoded = Html.fromHtml(rawSnippet, Html.FROM_HTML_MODE_LEGACY).toString()
+
+                if (decoded.equals("Netflix", ignoreCase = true) ||
+                    decoded.contains("Sign In", ignoreCase = true) ||
+                    decoded.contains("Watch TV Shows Online", ignoreCase = true)
+                ) {
+                    continue
+                }
+
+                val clean = cleanNetflixTitle(decoded)
+                if (clean.isNotBlank()) {
+                    val isSeries = decoded.contains("Season", ignoreCase = true) ||
+                        decoded.contains("Temporada", ignoreCase = true) ||
+                        decoded.contains("シーズン")
+                    return NetflixHtmlMeta(title = clean, year = null, isSeries = isSeries)
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun extractNetflixMetadata(html: String): NetflixHtmlMeta? {
-        // 1. Intentar primero desde JSON-LD (el más limpio y exacto en https://netflix.com{id})
         val ldJsonMatch = Regex(
             """<script[^>]+type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
             setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
@@ -172,7 +189,6 @@ class NetflixDlResolver(context: Context) {
             } catch (_: Exception) { }
         }
 
-        // 2. Fallback: og:title o <title> (ignorando la página genérica de login/inicio)
         val rawTitle = Regex(
             """<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""",
             RegexOption.IGNORE_CASE
@@ -187,7 +203,7 @@ class NetflixDlResolver(context: Context) {
             decoded.contains("Iniciar sesión", ignoreCase = true) ||
             decoded.contains("ログイン")
         ) {
-            return null // Página de bloqueo/login, no una ficha válida
+            return null
         }
 
         val cleanTitle = cleanNetflixTitle(decoded)
@@ -207,7 +223,7 @@ class NetflixDlResolver(context: Context) {
         return raw
             .replace(Regex("""^(Watch|Ver)\s+""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""を観る\s*\|.*$"""), "")
-            .replace(Regex("""\s*\|\s*Netflix\s*(Official Site|Sitio oficial|公式サイト)?.*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s*\|\s*Netflix.*$""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s*[-|•:]\s*Netflix.*$""", RegexOption.IGNORE_CASE), "")
             .trim()
     }
@@ -225,4 +241,3 @@ class NetflixDlResolver(context: Context) {
     } catch (_: Exception) {
         null
     }
-}
