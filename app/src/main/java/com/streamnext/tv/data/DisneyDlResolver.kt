@@ -6,6 +6,7 @@ import android.text.Html
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.json.JSONObject
 
 class DisneyDlResolver(context: Context) {
@@ -51,17 +52,17 @@ class DisneyDlResolver(context: Context) {
         val directMeta = html?.let { extractDisneyMetadata(it) }
         Log.d(TAG, "3A. DirectMeta=$directMeta")
 
-        // 3. Vía B: Buscador libre igual que PrimeDlResolver
+        // 3. Vía B: Motor autocontenido igual que NetflixDlResolver (línea 138), buscando "disney:<uuid>"
         val finalMeta = if (directMeta != null) {
             directMeta
         } else {
-            val searchMeta = resolveViaFreeSearch(parsed.cacheKey)
+            val searchMeta = resolveViaDisneySearch(parsed.cacheKey)
             Log.d(TAG, "3B. SearchMeta (DuckDuckGo)=$searchMeta")
             searchMeta
         }
 
         if (finalMeta == null) {
-            Log.e(TAG, "4. FALLO: No se pudo sacar título ni por Disney+ directo ni por buscador (entityId=${parsed.entityId})")
+            Log.e(TAG, "4. FALLO: No se pudo sacar título ni por Disney+ directo ni por buscador (cacheKey=${parsed.cacheKey})")
             return@withContext null
         }
 
@@ -125,13 +126,24 @@ class DisneyDlResolver(context: Context) {
         val cleanUuid = uuidMatch ?: rawSegment.removePrefix("entity-")
         val entityId = if (rawSegment.startsWith("entity-")) rawSegment else "entity-$cleanUuid"
 
-        // Nunca usar /play/<uuid> porque pide login; transformar a /browse/entity-<uuid> (ficha pública)
+        // Construido con Uri.Builder para asegurar que siempre lleve /browse/entity-<uuid> completo
         val webUrl = when {
             path.contains("/movies/", ignoreCase = true) || path.contains("/series/", ignoreCase = true) -> {
-                "https://www.disneyplus.com{path.trimStart('/')}"
+                Uri.Builder()
+                    .scheme("https")
+                    .authority("www.disneyplus.com")
+                    .appendEncodedPath(path.trimStart('/'))
+                    .build()
+                    .toString()
             }
             else -> {
-                "https://www.disneyplus.com"
+                Uri.Builder()
+                    .scheme("https")
+                    .authority("www.disneyplus.com")
+                    .appendPath("browse")
+                    .appendPath(entityId)
+                    .build()
+                    .toString()
             }
         }
 
@@ -144,33 +156,61 @@ class DisneyDlResolver(context: Context) {
         )
     }
 
-private suspend fun resolveViaFreeSearch(cacheKey: String): DisneyHtmlMeta? {
-    // cacheKey ya es "disney:5f75f016-4d17-4ea1-81f3-5e36ac846946"
-    val searchHtml = FlavorWebNetwork.searchFreeWeb(cacheKey) ?: return null
-    val matches = Regex(
-        """<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]*>(.*?)</a>""",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
-    ).findAll(searchHtml)
+    private fun resolveViaDisneySearch(cacheKey: String): DisneyHtmlMeta? {
+        return try {
+            // cacheKey es "disney:5f75f016-4d17-4ea1-81f3-5e36ac846946" (sin "entity-")
+            // authority SIN "https://" para que Uri.Builder construya https://duckduckgo.com...
+            val ddgUrl = Uri.Builder()
+                .scheme("https")
+                .authority("https://duckduckgo.com")
+                .appendPath("html")
+                .appendPath("")
+                .appendQueryParameter("q", cacheKey)
+                .build()
 
-    for (match in matches) {
-        val snippetTitle = match.groupValues.getOrNull(1) ?: continue
-        val decoded = Html.fromHtml(snippetTitle, Html.FROM_HTML_MODE_LEGACY).toString().trim()
-        if (isGenericDisneyTitle(decoded)) continue
+            Log.d(TAG, "3B. Consultando DDG -> $ddgUrl")
 
-        val clean = cleanDisneyTitle(decoded)
-        if (clean.isNotBlank()) {
-            val isSeries = !clean.contains("Movie", ignoreCase = true) && (
-                decoded.contains("Season", ignoreCase = true) ||
-                    decoded.contains("Temporada", ignoreCase = true) ||
-                    decoded.contains("シーズン") ||
-                    searchHtml.contains("/series/", ignoreCase = true)
-                )
-            return DisneyHtmlMeta(title = clean, year = null, isSeries = isSeries)
+            val request = Request.Builder()
+                .url(ddgUrl.toString())
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "en-US,en;q=0.9,ja;q=0.8")
+                .header("Referer", "https://duckduckgo.com")
+                .build()
+
+            val searchHtml = FlavorWebNetwork.webClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) response.body?.string() else null
+            } ?: return null
+
+            val matches = Regex(
+                """<a[^>]+class=["'][^"']*result__a[^"']*["'][^>]*>(.*?)</a>""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            ).findAll(searchHtml)
+
+            for (match in matches) {
+                val rawSnippet = match.groupValues.getOrNull(1) ?: continue
+                val decoded = Html.fromHtml(rawSnippet, Html.FROM_HTML_MODE_LEGACY).toString().trim()
+
+                if (isGenericDisneyTitle(decoded)) continue
+
+                val clean = cleanDisneyTitle(decoded)
+                if (clean.isNotBlank()) {
+                    val isSeries = !clean.contains("Movie", ignoreCase = true) && (
+                        decoded.contains("Season", ignoreCase = true) ||
+                            decoded.contains("Temporada", ignoreCase = true) ||
+                            decoded.contains("シーズン") ||
+                            searchHtml.contains("/series/", ignoreCase = true)
+                        )
+                    return DisneyHtmlMeta(title = clean, year = null, isSeries = isSeries)
+                }
+            }
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "3B. Error en DDG: ${e.message}")
+            null
         }
     }
-    return null
-}
-    
+
     private fun extractDisneyMetadata(html: String): DisneyHtmlMeta? {
         // 1. JSON-LD
         val ldJsonMatch = Regex(
@@ -209,49 +249,44 @@ private suspend fun resolveViaFreeSearch(cacheKey: String): DisneyHtmlMeta? {
         val cleanTitle = cleanDisneyTitle(decoded)
         if (cleanTitle.isBlank()) return null
 
-        val isSeries = html.contains("\"@type\":\"TVSeries\"", ignoreCase = true) ||
-            html.contains("content=\"video.tv_show\"", ignoreCase = true) ||
-            html.contains("Season 1", ignoreCase = true) ||
-            html.contains("Temporada 1", ignoreCase = true) ||
-            html.contains("シーズン1")
-
-        return DisneyHtmlMeta(title = cleanTitle, year = null, isSeries = isSeries)
-    }
-
-    private fun isGenericDisneyTitle(raw: String): Boolean {
-        val t = raw.trim()
-        return t.equals("Disney+", ignoreCase = true) ||
-            t.equals("Disney Plus", ignoreCase = true) ||
-            t.contains("Stream Movies, TV Shows", ignoreCase = true) ||
-            t.contains("Stream with Multi Devices", ignoreCase = true) ||
-            t.contains("Download Anything You Want", ignoreCase = true) ||
-            t.contains("Movies and Shows", ignoreCase = true) ||
-            t.contains("Log In", ignoreCase = true) ||
-            t.contains("Iniciar sesión", ignoreCase = true) ||
-            t.contains("ログイン") ||
-            t.contains("ディズニープラス公式")
-    }
-
-    private fun cleanDisneyTitle(raw: String): String {
-        return raw
-            .replace(Regex("""^(Watch|Ver|Stream|劇場版)\s*""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""を観る(\s*\|.*)?$"""), "")
-            .replace(Regex("""\s[-|•:]\s*(Disney\+|Disney Plus|ディズニープラス).*$""", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("""\s*\|\s*Full\s+(Movie|Series|Episodes).*$""", RegexOption.IGNORE_CASE), "")
-            .trim()
-    }
-
-    private fun serialize(item: DisneyResolved): String =
-            JSONObject().apply {
-            put("imdbId", item.imdbId)
-            put("type", item.type)
-            put("title", item.title)
-    }.toString()
-
-    private fun deserialize(raw: String): DisneyResolved? = try {
-        val o = JSONObject(raw)
-            DisneyResolved(o.getString("imdbId"), o.getString("type"), o.getString("title"))
-    } catch (_: Exception) {
-        null
-    }
+        val isSeries = html.contains(""@type":"TVSeries"", ignoreCase = true) ||
+html.contains("content="video.tv_show"", ignoreCase = true) ||
+html.contains("Season 1", ignoreCase = true) ||
+html.contains("Temporada 1", ignoreCase = true) ||
+html.contains("シーズン1")
+return DisneyHtmlMeta(title = cleanTitle, year = null, isSeries = isSeries)
+}
+private fun isGenericDisneyTitle(raw: String): Boolean {
+val t = raw.trim()
+return t.equals("Disney+", ignoreCase = true) ||
+t.equals("Disney Plus", ignoreCase = true) ||
+t.contains("Stream Movies, TV Shows", ignoreCase = true) ||
+t.contains("Stream with Multi Devices", ignoreCase = true) ||
+t.contains("Download Anything You Want", ignoreCase = true) ||
+t.contains("Movies and Shows", ignoreCase = true) ||
+t.contains("Log In", ignoreCase = true) ||
+t.contains("Iniciar sesión", ignoreCase = true) ||
+t.contains("ログイン") ||
+t.contains("ディズニープラス公式")
+}
+private fun cleanDisneyTitle(raw: String): String {
+return raw
+.replace(Regex("""^(Watch|Ver|Stream|劇場版)\s*""", RegexOption.IGNORE_CASE), "")
+.replace(Regex("""を観る(\s*|.)?$"""), "")
+.replace(Regex("""\s[-|•:]\s(Disney+|Disney Plus|ディズニープラス).$""", RegexOption.IGNORE_CASE), "")
+.replace(Regex("""\s|\sFull\s+(Movie|Series|Episodes).$""", RegexOption.IGNORE_CASE), "")
+.trim()
+}
+private fun serialize(item: DisneyResolved): String =
+JSONObject().apply {
+put("imdbId", item.imdbId)
+put("type", item.type)
+put("title", item.title)
+}.toString()
+private fun deserialize(raw: String): DisneyResolved? = try {
+val o = JSONObject(raw)
+DisneyResolved(o.getString("imdbId"), o.getString("type"), o.getString("title"))
+} catch (_: Exception) {
+null
+}
 }
