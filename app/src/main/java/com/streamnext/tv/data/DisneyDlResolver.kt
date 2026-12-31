@@ -128,10 +128,10 @@ class DisneyDlResolver(context: Context) {
         // Nunca usar /play/<uuid> porque pide login; transformar a /browse/entity-<uuid> (ficha pública)
         val webUrl = when {
             path.contains("/movies/", ignoreCase = true) || path.contains("/series/", ignoreCase = true) -> {
-                "https://disneyplus.com{path.trimStart('/')}"
+                "https://www.disneyplus.com{path.trimStart('/')}"
             }
             else -> {
-                "https://disneyplus.com"
+                "https://www.disneyplus.com"
             }
         }
 
