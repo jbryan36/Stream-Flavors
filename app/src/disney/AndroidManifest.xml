@@ -9,7 +9,7 @@
                 <data android:scheme="https" />
                 <data android:scheme="http" />
                 <data android:host="www.disneyplus.com" />
-                <data android:host="disneyplus.com" 
+                <data android:host="disneyplus.com" />
                 <data android:pathPrefix="/play/" />
             </intent-filter>
             <intent-filter>
