@@ -297,7 +297,7 @@ toggleSettingsDrawer(false)
 openInExternalPlayer()
 }
 )
-settingsDrawer.show("Configuración", items, delayMs = 80L, focusItemId = focusItemId)
+settingsDrawer.show("Configuración", items, delayMs = 240L, focusItemId = focusItemId)
 }
 private fun openTrackSubmenu(isAudio: Boolean, title: String) {
 val eng = engine ?: return
