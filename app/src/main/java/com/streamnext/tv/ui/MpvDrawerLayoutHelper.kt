@@ -49,7 +49,7 @@ class MpvDrawerLayoutHelper(
         val lp = playerContainer.layoutParams as LinearLayout.LayoutParams
         if (open) {
             lp.width = 0
-            lp.weight = 1f
+            lp.weight = 0.62f
             lp.setMargins(dp(28), dp(104), dp(22), dp(104))
             drawerContainer.visibility = View.VISIBLE
             roundedMaskOverlay.visibility = View.VISIBLE
