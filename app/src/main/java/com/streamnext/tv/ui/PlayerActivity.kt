@@ -282,27 +282,22 @@ tvUi = PlayerTvUi(this)
 tvUi.attachToRoot(playerContainer)
 
 nextOverlay = NextOverlay(
-    rootContainer = playerContainer,
-    //onLaunchStremioLink = { stremioUri ->
-        //saveCurrentProgress()
-        //val intent = Intent(Intent.ACTION_VIEW, Uri.parse(stremioUri)).apply {
-            //setPackage(packageName)
-            //addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        //}
-        //startActivity(intent)
-        //finish()
-    //},
-    onLaunchStremioLink = { stremioUri ->
-        // Modo prueba: muestra el enlace generado sin cerrar el video actual
-        Toast.makeText(this, "Tarjeta tocada: $stremioUri", Toast.LENGTH_LONG).show()
-    },
-    onVisibilityChanged = { visible ->
-        if (visible) {
-            mainHandler.removeCallbacks(hideControlsRunnable)
-            tvUi.hideControls() // Esconde los controles mientras ves el carrusel
-        } else {
-            showControlsWithTimeout(autoHide = true) // Al cerrar con Atrás/Arriba, vuelve a mostrar tvUi
+    context = this,
+    container = rootContainer,
+    catalogEngine = nextEngine,
+    seriesEngine = seriesNextEngine,
+    onLaunchStremioLink = { stremioUri, _ ->
+        saveCurrentProgress()
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(stremioUri)).apply {
+            setPackage(packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
+        startActivity(intent)
+        finish()
+    },
+    onRequestReturnToTvUi = {
+        mainHandler.removeCallbacks(hideControlsRunnable)
+        showControlsWithTimeout(autoHide = true)
     }
 )
 
