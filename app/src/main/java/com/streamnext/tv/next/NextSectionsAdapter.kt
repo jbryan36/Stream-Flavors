@@ -80,7 +80,8 @@ class NextSectionsAdapter(
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChipVH {
             val view = LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_next_season_chip, parent, false)
-            return ChipVH(view)
+            val textView = view as TextView // o view.findViewById<TextView>(R.id.chipText)
+            return ChipVH(textView)
         }
 
         override fun onBindViewHolder(holder: ChipVH, position: Int) {
