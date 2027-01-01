@@ -22,6 +22,7 @@ class NextEngine(context: Context) {
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val rows = sections.toOverlayCardRows()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -36,8 +37,7 @@ class NextEngine(context: Context) {
         val tmdbId: String,
         val imdbId: String,
         val mediaType: String,
-        val title: String,
-        val rows = sections.toOverlayCardRows()
+        val title: String
     )
 
 fun List<NextSection>.toOverlayCardRows(tag: String = "Addon"): List<OverlayRow.Cards> =
