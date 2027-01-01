@@ -220,6 +220,29 @@ if (::nextOverlay.isInitialized) {
         showControlsWithTimeout(autoHide = true)
     }
 
+private fun switchStreamSource(newUrl: String, sourceName: String) {
+    val eng = engine ?: return
+    saveCurrentProgress()
+
+    currentUrl = newUrl
+    PlaybackSession.switchSource(newUrl, eng.getCurrentPosition())
+    initialPositionApplied = false
+    skipSegments.clear()
+    activeSkipSegment = null
+    dismissedSkipSegment = null
+    tvUi.floatingSkipButton.visibility = View.GONE
+
+    showOsdMessage("Cambiando a: $sourceName")
+
+    val nextIntent = Intent(intent).apply {
+        putExtra(PlayerActivity.EXTRA_STREAM_URL, newUrl)
+    }
+    setIntent(nextIntent)
+
+    // Reutiliza MpvPlayerEngine y MpvPlayerView sin llamar a release()
+    eng.play(newUrl)
+}
+    
     private fun setupUiListeners() {
         tvUi.btnSkip85.setOnClickListener {
             engine?.seekBy(85_000L)
