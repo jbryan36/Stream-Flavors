@@ -109,47 +109,47 @@ class NextOverlay(
         this.currentEpisode = currentEpisode.coerceAtLeast(1)
         compactTitle?.text = currentTitle.ifBlank { "A continuación" }
 
-        // 1. Catálogos del addon (siempre disponibles, incluso sin tt...)
-        catalogEngine.loadCatalogSections { sections ->
-            catalogRows = sections.map { sec ->
-                OverlayRow.Cards(
-                    title = sec.title,
-                    tag = "Addon",
-                    isPosterStyle = sec.isPosterStyle,
-                    items = sec.items
-                )
-            }
-            rebuildRowsAndSubmit()
-        }
-
-        // 2. Si es serie con IMDb ID válido, cargar temporadas y episodios en su motor dedicado
-        if (currentMediaType == "series" && currentImdbId.startsWith("tt")) {
-            seriesEngine.loadSeasonsAndEpisodes(
-                imdbId = currentImdbId,
-                initialSeason = this.currentSeason,
-                currentEpisode = this.currentEpisode
-            ) { seasons, episodes ->
-                availableSeasons = seasons.ifEmpty { listOf(this.currentSeason) }
-                episodeRows = if (episodes.isNotEmpty()) {
-                    listOf(
-                        OverlayRow.Cards(
-                            title = "Episodios • Temporada ${this.currentSeason}",
-                            tag = "Cinemeta",
-                            isPosterStyle = false,
-                            items = episodes
-                        )
-                    )
-                } else {
-                    emptyList()
-                }
-                rebuildRowsAndSubmit()
-            }
-        } else {
-            availableSeasons = emptyList()
-            episodeRows = emptyList()
-            rebuildRowsAndSubmit()
-        }
+// 1. Catálogos del addon (siempre disponibles, incluso sin tt...)
+catalogEngine.loadCatalogSections { sections: List<NextSection> ->
+    catalogRows = sections.map { sec ->
+        OverlayRow.Cards(
+            title = sec.title,
+            tag = "Addon",
+            isPosterStyle = sec.isPosterStyle,
+            items = sec.items
+        )
     }
+    rebuildRowsAndSubmit()
+}
+
+// 2. Serie con IMDb ID válido
+if (currentMediaType == "series" && currentImdbId.startsWith("tt")) {
+    val targetSeason = this.currentSeason
+    seriesEngine.loadSeasonsAndEpisodes(
+        imdbId = currentImdbId,
+        initialSeason = targetSeason,
+        currentEpisode = this.currentEpisode
+    ) { seasons: List<Int>, episodes: List<NextItem> ->
+        availableSeasons = seasons.ifEmpty { listOf(targetSeason) }
+        episodeRows = if (episodes.isNotEmpty()) {
+            listOf(
+                OverlayRow.Cards(
+                    title = "Episodios • Temporada $targetSeason",
+                    tag = "Cinemeta",
+                    isPosterStyle = false,
+                    items = episodes
+                )
+            )
+        } else {
+            emptyList()
+        }
+        rebuildRowsAndSubmit()
+    }
+} else {
+    availableSeasons = emptyList()
+    episodeRows = emptyList()
+    rebuildRowsAndSubmit()
+}
 
     fun show() {
         inflateIfNeeded()
