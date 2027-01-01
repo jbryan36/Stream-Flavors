@@ -522,7 +522,7 @@ showControlsWithTimeout(autoHide = playing)
 return true
 }
 }
-if (::nextOverlay.isInitialized && nextOverlay.isVisible) {
+if (::nextOverlay.isInitialized && nextOverlay.isVisible()) {
     if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
         nextOverlay.hide()
         return true
