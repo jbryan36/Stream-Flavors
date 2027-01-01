@@ -37,6 +37,8 @@ class NextOverlay(
     private val headerTitle: TextView
     private val horizontalScroll: HorizontalScrollView
     private val cardsRow: LinearLayout
+    private val thumbCache = object : android.util.LruCache<String, android.graphics.Bitmap>(30) {}
+    private val imageExecutor = java.util.concurrent.Executors.newFixedThreadPool(3)
 
     private var items: List<NextItem> = emptyList()
     private var previousFocusView: View? = null
@@ -177,15 +179,26 @@ class NextOverlay(
         items = emptyList()
     }
 
-    private fun setItems(newItems: List<NextItem>) {
-        items = newItems
-        cardsRow.removeAllViews()
+private fun setItems(newItems: List<NextItem>) {
+    items = newItems
+    cardsRow.removeAllViews()
 
-        newItems.forEachIndexed { index, item ->
-            val card = createCard(item, index == newItems.lastIndex)
-            cardsRow.addView(card)
+    newItems.forEachIndexed { index, item ->
+        val card = createCard(item, index == newItems.lastIndex)
+        cardsRow.addView(card)
+    }
+
+    // Si el usuario ya había abierto el overlay mientras cargaba, mueve el foco a la tarjeta al instante
+    if (isVisible && newItems.isNotEmpty()) {
+        overlayContainer.isFocusable = false
+        val targetIndex = newItems.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
+        val targetView = cardsRow.getChildAt(targetIndex)
+        targetView?.post {
+            targetView.requestFocus()
+            horizontalScroll.smoothScrollTo((targetView.left - dp(48)).coerceAtLeast(0), 0)
         }
     }
+}
 
     private fun createCard(item: NextItem, isLast: Boolean): View {
         val cardWidth = dp(230)
@@ -275,6 +288,57 @@ class NextOverlay(
 
         return cardContainer
     }
+
+private fun loadOptimizedThumbnail(imageView: ImageView, url: String?) {
+    if (url.isNullOrBlank()) return
+
+    // Si ya está en RAM, la pinta al instante (0 ms)
+    thumbCache.get(url)?.let { cached ->
+        imageView.setImageBitmap(cached)
+        return
+    }
+
+    imageView.tag = url
+    imageExecutor.execute {
+        val bitmap = runCatching {
+            val targetW = dp(230)
+            val targetH = dp(129)
+
+            // Paso 1: Leer solo dimensiones sin cargar los píxeles completos en RAM
+            val boundsOpts = android.graphics.BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            java.net.URL(url).openStream().use {
+                android.graphics.BitmapFactory.decodeStream(it, null, boundsOpts)
+            }
+
+            // Paso 2: Calcular reducción (inSampleSize) para bajar solo el tamaño de tarjeta
+            var sampleSize = 1
+            while ((boundsOpts.outHeight / sampleSize) > targetH * 2 &&
+                   (boundsOpts.outWidth / sampleSize) > targetW * 2) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 // Usa la mitad de RAM que ARGB_8888
+            }
+            java.net.URL(url).openStream().use {
+                android.graphics.BitmapFactory.decodeStream(it, null, decodeOpts)
+            }
+        }.getOrNull()
+
+        if (bitmap != null) {
+            thumbCache.put(url, bitmap)
+            imageView.post {
+                // Verifica que la vista siga perteneciendo a esa URL antes de pintar
+                if (imageView.tag == url) {
+                    imageView.setImageBitmap(bitmap)
+                }
+            }
+        }
+    }
+}
 
     private fun buildStremioLink(item: NextItem): String? {
         @Suppress("UNCHECKED_CAST")
