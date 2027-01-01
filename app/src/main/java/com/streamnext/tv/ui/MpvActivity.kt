@@ -124,12 +124,9 @@ class MpvActivity : ComponentActivity() {
         tvUi = PlayerTvUi(this)
         tvUi.attachToRoot(playerContainer)
 
-nextOverlay = NextOverlay(
-    context = this,
-    container = rootContainer,
-    catalogEngine = nextEngine,
-    seriesEngine = seriesNextEngine,
-    onLaunchStremioLink = { stremioUri, _ ->
+nextOverlay = com.streamnext.tv.next.NextOverlay(
+    rootContainer = playerContainer,
+    onLaunchStremioLink = { stremioUri ->
         saveCurrentProgress()
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(stremioUri)).apply {
             setPackage(packageName)
@@ -138,9 +135,13 @@ nextOverlay = NextOverlay(
         startActivity(intent)
         finish()
     },
-    onRequestReturnToTvUi = {
-        mainHandler.removeCallbacks(hideControlsRunnable)
-        showControlsWithTimeout(autoHide = true)
+    onVisibilityChanged = { visible ->
+        if (visible) {
+            mainHandler.removeCallbacks(hideControlsRunnable)
+            tvUi.hideControls()
+        } else {
+            showControlsWithTimeout(autoHide = true)
+        }
     }
 )
 
@@ -219,29 +220,6 @@ if (::nextOverlay.isInitialized) {
         showControlsWithTimeout(autoHide = true)
     }
 
-private fun switchStreamSource(newUrl: String, sourceName: String) {
-    val eng = engine ?: return
-    saveCurrentProgress()
-
-    currentUrl = newUrl
-    PlaybackSession.switchSource(newUrl, eng.getCurrentPosition())
-    initialPositionApplied = false
-    skipSegments.clear()
-    activeSkipSegment = null
-    dismissedSkipSegment = null
-    tvUi.floatingSkipButton.visibility = View.GONE
-
-    showOsdMessage("Cambiando a: $sourceName")
-
-    val nextIntent = Intent(intent).apply {
-        putExtra(PlayerActivity.EXTRA_STREAM_URL, newUrl)
-    }
-    setIntent(nextIntent)
-
-    // Reutiliza MpvPlayerEngine y MpvPlayerView sin llamar a release()
-    eng.play(newUrl)
-}
-    
     private fun setupUiListeners() {
         tvUi.btnSkip85.setOnClickListener {
             engine?.seekBy(85_000L)
@@ -521,7 +499,7 @@ showControlsWithTimeout(autoHide = playing)
 return true
 }
 }
-if (::nextOverlay.isInitialized && nextOverlay.isVisible()) {
+if (::nextOverlay.isInitialized && nextOverlay.isVisible) {
     if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
         nextOverlay.hide()
         return true
