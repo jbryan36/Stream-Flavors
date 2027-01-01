@@ -108,7 +108,7 @@ class NextOverlay(
         this.currentSeason = season.coerceAtLeast(1)
         this.currentEpisode = currentEpisode.coerceAtLeast(1)
         compactTitle?.text = currentTitle.ifBlank { "A continuación" }
-
+      
 // 1. Catálogos del addon (siempre disponibles, incluso sin tt...)
 catalogEngine.loadCatalogSections { sections: List<NextSection> ->
     catalogRows = sections.map { sec ->
@@ -150,6 +150,7 @@ if (currentMediaType == "series" && currentImdbId.startsWith("tt")) {
     episodeRows = emptyList()
     rebuildRowsAndSubmit()
 }
+    }
 
     fun show() {
         inflateIfNeeded()
