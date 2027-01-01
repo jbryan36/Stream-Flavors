@@ -58,7 +58,17 @@ class NextEngine(context: Context) {
             }
             val effectiveTitle = cachedMatch?.title?.takeIf { it.isNotBlank() } ?: rawTitle
 
-            if (!cleanTt.startsWith("tt")) return@launch
+            // Dentro de NextEngine.kt, reemplaza el `if (!cleanTt.startsWith("tt")) return@launch` y el final de `loadForPlayback`:
+
+            if (!cleanTt.startsWith("tt")) {
+            val previewCatalog = fetchCatalogPreviewFromConfig()
+            if (previewCatalog.isNotEmpty()) {
+                withContext(Dispatchers.Main) {
+                    onReady("Catálogo sugerido", previewCatalog)
+                    }
+                }
+               return@launch
+            }
 
             val isSeries = effectiveType.equals("series", ignoreCase = true)
             val cacheKey = "${effectiveType}_${cleanTt}_s$season"
@@ -93,6 +103,52 @@ class NextEngine(context: Context) {
             }
         }
     }
+
+private fun fetchCatalogPreviewFromConfig(): List<NextItem> {
+    return try {
+        val config = WatchNextConfigReader.readConfig(
+            context = appContext,
+            fallbackTmdbKey = "",
+            fallbackAddonUrl = "https://strem.io"
+        )
+        val baseUrl = config.addonUrl.removeSuffix("/manifest.json").trimEnd('/')
+        val catalogUrl = "$baseUrl/catalog/series/top.json"
+
+        val body = executeGet(catalogUrl) ?: return emptyList()
+        val metas = JSONObject(body).optJSONArray("metas") ?: return emptyList()
+
+        val items = mutableListOf<NextItem>()
+        val limit = minOf(metas.length(), 12)
+        for (i in 0 until limit) {
+            val meta = metas.getJSONObject(i)
+            val id = meta.optString("id", "")
+            val title = meta.optString("name", "")
+            val year = meta.optString("releaseInfo", "").take(4).ifBlank { "Catálogo" }
+            val poster = meta.optString("poster", "").ifBlank { null }
+
+            if (id.isNotBlank() && title.isNotBlank()) {
+                items.add(
+                    NextItem(
+                        id = id,
+                        badge = year,
+                        title = title,
+                        thumbnailUrl = poster,
+                        isCurrent = false,
+                        payload = mapOf(
+                            "imdbId" to id,
+                            "title" to title,
+                            "mediaType" to "series"
+                        )
+                    )
+                )
+            }
+        }
+        items
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
 
     /**
      * Lee directo de match_cache_24h.json sin acoplar com.streamnext.tv.data
