@@ -14,9 +14,9 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import com.streamnext.tv.next.NextModels.NextItem
-import com.streamnext.tv.next.NextModels.NextSection
-import com.streamnext.tv.next.NextModels.OverlayRow
+import com.streamnext.tv.next.NextItem
+import com.streamnext.tv.next.NextSection
+import com.streamnext.tv.next.OverlayRow
 
 class NextEngine(context: Context) {
 
@@ -37,6 +37,7 @@ class NextEngine(context: Context) {
         val imdbId: String,
         val mediaType: String,
         val title: String
+        val rows = sections.toOverlayCardRows()
     )
 
 fun List<NextSection>.toOverlayCardRows(tag: String = "Addon"): List<OverlayRow.Cards> =
