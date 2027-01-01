@@ -16,7 +16,7 @@ class MpvPlayerView @JvmOverloads constructor(
 
     // Opciones aplicadas antes de inicializar libmpv.
     override fun initOptions() {
-        mpv.setOptionString("hwdec", "auto-safe")
+        mpv.setOptionString("hwdec", "mediacodec,mediacodec-copy")
         mpv.setOptionString("vo", "gpu")
         mpv.setOptionString("gpu-context", "android")
         mpv.setOptionString("opengl-es", "yes")
@@ -75,30 +75,36 @@ class MpvPlayerView @JvmOverloads constructor(
     /**
      * Reproduce una URL o ruta de vídeo.
      */
-    fun playStream(
-        url: String,
-        headers: Map<String, String> = emptyMap()
-    ) {
-        require(url.isNotBlank()) {
-            "La URL de reproducción está vacía"
+fun playStream(
+    url: String,
+    headers: Map<String, String> = emptyMap()
+) {
+    require(url.isNotBlank()) {
+        "La URL de reproducción está vacía"
+    }
+
+    val wasAlreadyInitialized = initialized
+    initializePlayer()
+
+    if (headers.isNotEmpty()) {
+        val headerList = headers.entries.joinToString(",") {
+            val key = it.key.replace("\r", "").replace("\n", "")
+            val value = it.value.replace("\r", "").replace("\n", "")
+            "$key: $value"
         }
+        mpv.setOptionString("http-header-fields", headerList)
+    } else {
+        mpv.setOptionString("http-header-fields", "")
+    }
 
-        initializePlayer()
-
-        if (headers.isNotEmpty()) {
-            val headerList = headers.entries.joinToString(",") {
-                val key = it.key.replace("\r", "").replace("\n", "")
-                val value = it.value.replace("\r", "").replace("\n", "")
-                "$key: $value"
-            }
-
-            mpv.setOptionString("http-header-fields",headerList)
-        } else {
-            mpv.setOptionString("http-header-fields", "")
-        }
-
+    if (wasAlreadyInitialized) {
+        // Fuerza a libmpv a reemplazar el stream activo inmediatamente
+        mpv.command("loadfile", url, "replace")
+        mpv.prop["pause"] = false
+    } else {
         playFile(url)
     }
+}
 
     /**
      * Pausa o reanuda la reproducción.
