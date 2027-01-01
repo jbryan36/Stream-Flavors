@@ -467,15 +467,6 @@ private fun fetchCatalogPreviewFromConfig(): List<NextItem> {
         }
     }
 
-    //private fun executeGet(url: String): String? {
-      //  val req = Request.Builder()
-        //    .url(url)
-          //  .header("User-Agent", "Mozilla/5.0")
-           // .build()
-       // return client.newCall(req).execute().use { resp ->
-         //   if (resp.isSuccessful) resp.body?.string() else null
-       // }
-   // }
    private fun fetchAddonSections(baseUrl: String): List<NextSection> {
     val cleanBase = baseUrl.removeSuffix("/manifest.json").trimEnd('/')
     if (cleanBase.isBlank()) return emptyList()
