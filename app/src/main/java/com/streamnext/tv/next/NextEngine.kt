@@ -39,6 +39,16 @@ class NextEngine(context: Context) {
         val title: String
     )
 
+fun List<NextSection>.toOverlayCardRows(tag: String = "Addon"): List<OverlayRow.Cards> =
+    map { section ->
+        OverlayRow.Cards(
+            title = section.title,
+            tag = tag,
+            isPosterStyle = section.isPosterStyle,
+            items = section.items
+        )
+    }
+
     fun loadForPlayback(
         imdbId: String,
         mediaType: String, // "movie" o "series"
