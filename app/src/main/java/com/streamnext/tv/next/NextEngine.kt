@@ -14,6 +14,9 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import com.streamnext.tv.next.NextModels.NextItem
+import com.streamnext.tv.next.NextModels.NextSection
+import com.streamnext.tv.next.NextModels.OverlayRow
 
 class NextEngine(context: Context) {
 
@@ -103,52 +106,6 @@ class NextEngine(context: Context) {
             }
         }
     }
-
-private fun fetchCatalogPreviewFromConfig(): List<NextItem> {
-    return try {
-        val config = WatchNextConfigReader.readConfig(
-            context = appContext,
-            fallbackTmdbKey = "",
-            fallbackAddonUrl = "https://strem.io"
-        )
-        val baseUrl = config.addonUrl.removeSuffix("/manifest.json").trimEnd('/')
-        val catalogUrl = "$baseUrl/catalog/series/top.json"
-
-        val body = executeGet(catalogUrl) ?: return emptyList()
-        val metas = JSONObject(body).optJSONArray("metas") ?: return emptyList()
-
-        val items = mutableListOf<NextItem>()
-        val limit = minOf(metas.length(), 12)
-        for (i in 0 until limit) {
-            val meta = metas.getJSONObject(i)
-            val id = meta.optString("id", "")
-            val title = meta.optString("name", "")
-            val year = meta.optString("releaseInfo", "").take(4).ifBlank { "Catálogo" }
-            val poster = meta.optString("poster", "").ifBlank { null }
-
-            if (id.isNotBlank() && title.isNotBlank()) {
-                items.add(
-                    NextItem(
-                        id = id,
-                        badge = year,
-                        title = title,
-                        thumbnailUrl = poster,
-                        isCurrent = false,
-                        payload = mapOf(
-                            "imdbId" to id,
-                            "title" to title,
-                            "mediaType" to "series"
-                        )
-                    )
-                )
-            }
-        }
-        items
-    } catch (_: Exception) {
-        emptyList()
-    }
-}
-
 
     /**
      * Lee directo de match_cache_24h.json sin acoplar com.streamnext.tv.data
