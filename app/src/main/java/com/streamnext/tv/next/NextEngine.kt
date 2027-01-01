@@ -10,10 +10,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 class NextEngine(context: Context) {
 
@@ -526,6 +530,23 @@ private fun parseAddonCatalog(url: String, defaultType: String): List<NextItem> 
         )
     }
     return out
+}
+
+private fun executeGet(urlStr: String): String? {
+    val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 2500
+        readTimeout = 4000
+        instanceFollowRedirects = true
+    }
+    return try {
+        if (conn.responseCode !in 200..299) return null
+        conn.inputStream.bufferedReader().use { it.readText() }
+    } catch (_: Throwable) {
+        null
+    } finally {
+        conn.disconnect()
+    }
 }
 
     private fun isValidTitle(text: String): Boolean {
