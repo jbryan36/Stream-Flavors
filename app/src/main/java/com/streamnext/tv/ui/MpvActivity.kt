@@ -197,7 +197,7 @@ if (::nextOverlay.isInitialized) {
     val nextCtx = com.streamnext.tv.next.NextSession.captureFromIntent(
     intent = sourceIntent,
     streamUrl = url,
-    rawTitle = title
+    rawTitle = title?.toString().orEmpty()
 )
 nextOverlay.bindMedia(
     imdbId = nextCtx.imdbId,
