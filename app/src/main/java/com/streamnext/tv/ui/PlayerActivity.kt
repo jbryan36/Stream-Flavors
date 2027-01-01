@@ -473,13 +473,19 @@ private fun createPlayer(
         val tt = id?.imdbId.orEmpty()
         if (tt.startsWith("tt") && ::nextOverlay.isInitialized) {
         val isEp = id?.isEpisode() == true
-            nextOverlay.bindMedia(
-               imdbId = tt,
-               mediaType = if (isEp) "series" else "movie",
-               rawTitle = fallbackTitle,
-               season = id?.season ?: 1,
-               currentEpisode = id?.episode ?: 1
-            )
+            val nextCtx = com.streamnext.tv.next.NextSession.captureFromIntent(
+    intent = sourceIntent,
+    streamUrl = url,
+    rawTitle = title
+)
+nextOverlay.bindMedia(
+    imdbId = nextCtx.imdbId,
+    mediaType = nextCtx.mediaType,
+    rawTitle = nextCtx.title,
+    season = nextCtx.season,
+    currentEpisode = nextCtx.episode
+)
+
         }
 
         val showKey = getShowKey()
