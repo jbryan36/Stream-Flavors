@@ -177,6 +177,8 @@ class NextOverlay(
         engine.clear()
         cardsRow.removeAllViews()
         items = emptyList()
+        imageExecutor.shutdownNow()
+        thumbCache.evictAll()
     }
 
 private fun setItems(newItems: List<NextItem>) {
