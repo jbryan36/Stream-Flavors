@@ -19,6 +19,7 @@ class NextEngine(context: Context) {
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val sectionCache = ConcurrentHashMap<String, List<NextSection>>()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
@@ -35,6 +36,25 @@ class NextEngine(context: Context) {
         val mediaType: String,
         val title: String
     )
+
+    fun loadSectionsForPlayback(
+    baseUrl: String,
+    cacheKey: String = baseUrl,
+    onReady: (List<NextSection>) -> Unit
+) {
+    scope.launch(Dispatchers.IO) {
+        sectionCache[cacheKey]?.let { cached ->
+            withContext(Dispatchers.Main) { onReady(cached) }
+            return@launch
+        }
+
+        val sections = fetchAddonSections(baseUrl)
+        if (sections.isNotEmpty()) {
+            sectionCache[cacheKey] = sections
+            withContext(Dispatchers.Main) { onReady(sections) }
+        }
+    }
+}
 
     fun loadForPlayback(
         imdbId: String,
@@ -447,15 +467,75 @@ private fun fetchCatalogPreviewFromConfig(): List<NextItem> {
         }
     }
 
-    private fun executeGet(url: String): String? {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Mozilla/5.0")
-            .build()
-        return client.newCall(req).execute().use { resp ->
-            if (resp.isSuccessful) resp.body?.string() else null
+    //private fun executeGet(url: String): String? {
+      //  val req = Request.Builder()
+        //    .url(url)
+          //  .header("User-Agent", "Mozilla/5.0")
+           // .build()
+       // return client.newCall(req).execute().use { resp ->
+         //   if (resp.isSuccessful) resp.body?.string() else null
+       // }
+   // }
+   private fun fetchAddonSections(baseUrl: String): List<NextSection> {
+    val cleanBase = baseUrl.removeSuffix("/manifest.json").trimEnd('/')
+    if (cleanBase.isBlank()) return emptyList()
+
+    val manifestBody = executeGet("$cleanBase/manifest.json") ?: return emptyList()
+    val catalogs = runCatching { JSONObject(manifestBody).optJSONArray("catalogs") }
+        .getOrNull() ?: return emptyList()
+
+    return (0 until minOf(catalogs.length(), 4)).mapNotNull { i ->
+        val cat = catalogs.optJSONObject(i) ?: return@mapNotNull null
+        val type = cat.optString("type").trim()
+        val id = cat.optString("id").trim()
+        if (type.isBlank() || id.isBlank()) return@mapNotNull null
+
+        val catalogUrl = "$cleanBase/catalog/$type/$id.json"
+        val items = parseAddonCatalog(catalogUrl, defaultType = type)
+        if (items.isNotEmpty()) {
+            NextSection(
+                title = cat.optString("name", "Catálogo").ifBlank { "Catálogo" },
+                isPosterStyle = true,
+                items = items
+            )
+        } else {
+            null
         }
     }
+}
+
+private fun parseAddonCatalog(url: String, defaultType: String): List<NextItem> {
+    val body = executeGet(url) ?: return emptyList()
+    val metas = runCatching { JSONObject(body).optJSONArray("metas") }
+        .getOrNull() ?: return emptyList()
+
+    val out = ArrayList<NextItem>(minOf(metas.length(), 12))
+    val limit = minOf(metas.length(), 12)
+    for (i in 0 until limit) {
+        val meta = metas.optJSONObject(i) ?: continue
+        val id = meta.optString("id").trim()
+        val title = meta.optString("name").trim()
+        if (id.isBlank() || title.isBlank()) continue
+
+        val year = meta.optString("releaseInfo").take(4).ifBlank { "Catálogo" }
+        val poster = meta.optString("poster").takeIf { it.isNotBlank() && it != "null" }
+        val type = meta.optString("type").ifBlank { defaultType }
+
+        out += NextItem(
+            id = id,
+            badge = year,
+            title = title,
+            thumbnailUrl = poster,
+            isCurrent = false,
+            payload = mapOf(
+                "imdbId" to id,
+                "title" to title,
+                "mediaType" to type
+            )
+        )
+    }
+    return out
+}
 
     private fun isValidTitle(text: String): Boolean {
         val ignored = listOf("IMDb", "See more", "Ver más", "Edit", "Editar", "Full cast", "User reviews")
