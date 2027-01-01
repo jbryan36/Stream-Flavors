@@ -1069,7 +1069,7 @@ private fun toggleSettingsDrawer(open: Boolean) {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val exo = player ?: return super.onKeyDown(keyCode, event)
 
-        if (::nextOverlay.isInitialized && nextOverlay.isVisible) {
+        if (::nextOverlay.isInitialized && nextOverlay.isVisible()) {
             if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                 nextOverlay.hide()
                 return true
