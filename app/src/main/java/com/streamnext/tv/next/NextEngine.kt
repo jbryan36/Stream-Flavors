@@ -36,7 +36,7 @@ class NextEngine(context: Context) {
         val tmdbId: String,
         val imdbId: String,
         val mediaType: String,
-        val title: String
+        val title: String,
         val rows = sections.toOverlayCardRows()
     )
 
@@ -74,15 +74,7 @@ fun List<NextSection>.toOverlayCardRows(tag: String = "Addon"): List<OverlayRow.
 
             // Dentro de NextEngine.kt, reemplaza el `if (!cleanTt.startsWith("tt")) return@launch` y el final de `loadForPlayback`:
 
-            if (!cleanTt.startsWith("tt")) {
-            val previewCatalog = fetchCatalogPreviewFromConfig()
-            if (previewCatalog.isNotEmpty()) {
-                withContext(Dispatchers.Main) {
-                    onReady("Catálogo sugerido", previewCatalog)
-                    }
-                }
-               return@launch
-            }
+            if (!cleanTt.startsWith("tt")) return@launch
 
             val isSeries = effectiveType.equals("series", ignoreCase = true)
             val cacheKey = "${effectiveType}_${cleanTt}_s$season"
