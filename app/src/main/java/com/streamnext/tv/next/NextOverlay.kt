@@ -14,15 +14,16 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.streamnext.tv.next.NextItem
 
-data class NextItem(
-    val id: String,
-    val badge: String,
-    val title: String,
-    val thumbnailUrl: String? = null,
-    val isCurrent: Boolean = false,
-    val payload: Any? = null
-)
+//data class NextItem(
+    //val id: String,
+   // val badge: String,
+   // val title: String,
+  //  val thumbnailUrl: String? = null,
+   // val isCurrent: Boolean = false,
+  //  val payload: Any? = null
+//)
 
 class NextOverlay(
     private val rootContainer: ViewGroup,
