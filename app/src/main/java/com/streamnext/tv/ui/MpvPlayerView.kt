@@ -92,10 +92,9 @@ class MpvPlayerView @JvmOverloads constructor(
                 "$key: $value"
             }
 
-            mpv.setOptionString(
-                "http-header-fields",
-                headerList
-            )
+            mpv.setOptionString("http-header-fields",headerList)
+        } else {
+            mpv.setOptionString("http-header-fields", "")
         }
 
         playFile(url)
