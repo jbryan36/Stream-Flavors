@@ -122,9 +122,9 @@ catalogEngine.loadCatalogSections { sections: List<NextSection> ->
     rebuildRowsAndSubmit()
 }
 
-// 2. Serie con IMDb ID válido
+// 2. Serie con IMDb ID válido: temporadas y episodios en su motor dedicado
+val targetSeason = this.currentSeason
 if (currentMediaType == "series" && currentImdbId.startsWith("tt")) {
-    val targetSeason = this.currentSeason
     seriesEngine.loadSeasonsAndEpisodes(
         imdbId = currentImdbId,
         initialSeason = targetSeason,
@@ -151,7 +151,6 @@ if (currentMediaType == "series" && currentImdbId.startsWith("tt")) {
     rebuildRowsAndSubmit()
 }
     }
-
     fun show() {
         inflateIfNeeded()
         val root = rootView ?: return
