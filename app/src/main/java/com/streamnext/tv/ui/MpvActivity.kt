@@ -124,9 +124,12 @@ class MpvActivity : ComponentActivity() {
         tvUi = PlayerTvUi(this)
         tvUi.attachToRoot(playerContainer)
 
-nextOverlay = com.streamnext.tv.next.NextOverlay(
-    rootContainer = playerContainer,
-    onLaunchStremioLink = { stremioUri ->
+nextOverlay = NextOverlay(
+    context = this,
+    container = rootContainer,
+    catalogEngine = nextEngine,
+    seriesEngine = seriesNextEngine,
+    onLaunchStremioLink = { stremioUri, _ ->
         saveCurrentProgress()
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(stremioUri)).apply {
             setPackage(packageName)
@@ -135,13 +138,9 @@ nextOverlay = com.streamnext.tv.next.NextOverlay(
         startActivity(intent)
         finish()
     },
-    onVisibilityChanged = { visible ->
-        if (visible) {
-            mainHandler.removeCallbacks(hideControlsRunnable)
-            tvUi.hideControls()
-        } else {
-            showControlsWithTimeout(autoHide = true)
-        }
+    onRequestReturnToTvUi = {
+        mainHandler.removeCallbacks(hideControlsRunnable)
+        showControlsWithTimeout(autoHide = true)
     }
 )
 
