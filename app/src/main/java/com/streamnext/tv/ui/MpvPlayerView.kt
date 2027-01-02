@@ -60,28 +60,28 @@ class MpvPlayerView @JvmOverloads constructor(
         mpv.observeProperty("idle-active", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
     }
 
+    mpv.addObserver(object : `is`.xyz.mpv.MPV.EventObserver {
+    override fun eventProperty(property: String) {
+        if (property == "idle-active" && (mpv.prop["idle-active"] as? Boolean == true)) {
+            post { onIdleListener?.invoke() }
+        }
+    }
+})
+
     /**
      * Inicializa la instancia MPV.
      * Debe llamarse antes de comenzar la reproducción.
      */
 fun initializePlayer() {
-        if (initialized) return
+    if (initialized) return
 
-        initialize(
-            configDir = context.filesDir.path,
-            cacheDir = context.cacheDir.path
-        )
+    initialize(
+        configDir = context.filesDir.path,
+        cacheDir = context.cacheDir.path
+    )
 
-        mpv.addObserver(object : `is`.xyz.mpv.MPV.EventObserver {
-            override fun eventProperty(property: String, value: Any?) {
-                if (property == "idle-active" && value == true) {
-                    post { onIdleListener?.invoke() }
-                }
-            }
-        })
-
-        initialized = true
-    }
+    initialized = true
+}
 
     /**
      * Reproduce una URL o ruta de vídeo.
