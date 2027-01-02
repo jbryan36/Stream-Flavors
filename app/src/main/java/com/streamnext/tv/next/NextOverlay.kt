@@ -119,79 +119,63 @@ fun bindMedia(
         bindMovie(imdbId, rawTitle)
     }
 }
-        val config = WatchNextConfigReader.readConfig(
-            context = context,
-            fallbackTmdbKey = "",
-            fallbackAddonUrl = "https://strem.io"
+
+fun updateTimeLabel(text: String) {
+    compactTime.text = text
+}
+
+fun show() {
+    if (isVisible) return
+
+    previousFocusView = rootContainer.findFocus()
+    overlayRoot.visibility = View.VISIBLE
+    overlayRoot.bringToFront()
+    overlayRoot.animate().alpha(1f).setDuration(180).start()
+    onVisibilityChanged?.invoke(true)
+
+    if (currentRows.isEmpty()) {
+        val ctx = NextSession.current
+        bindMedia(
+            imdbId = ctx.imdbId,
+            mediaType = ctx.mediaType,
+            rawTitle = ctx.title.ifBlank { "Catálogo" },
+            season = ctx.season,
+            currentEpisode = ctx.episode
         )
+    } else {
+        overlayRoot.isFocusable = false
+        focusFirstCard()
+    }
+}
 
-        engine.loadSectionsForPlayback(baseUrl = config.addonUrl) { sections ->
-            val rows = sections.map { section ->
-                OverlayRow.Cards(
-                    title = section.title,
-                    tag = "",
-                    isPosterStyle = section.isPosterStyle,
-                    items = section.items
-                )
-            }
-            currentRows = rows
-            sectionsAdapter.submitRows(rows)
+fun hide() {
+    if (!isVisible) return
 
-            if (isVisible && rows.isNotEmpty()) {
-                focusFirstCard()
-            }
+    overlayRoot.animate()
+        .alpha(0f)
+        .setDuration(150)
+        .withEndAction {
+            overlayRoot.visibility = View.GONE
+            onVisibilityChanged?.invoke(false)
+            previousFocusView?.requestFocus()
         }
+        .start()
+}
+
+fun handleBackKey(event: KeyEvent): Boolean {
+    if (isVisible && event.keyCode == KeyEvent.KEYCODE_BACK) {
+        if (event.action == KeyEvent.ACTION_UP) hide()
+        return true
     }
+    return false
+}
 
-    fun updateTimeLabel(text: String) {
-        compactTime.text = text
-    }
-
-    fun show() {
-        if (isVisible) return
-
-        previousFocusView = rootContainer.findFocus()
-        overlayRoot.visibility = View.VISIBLE
-        overlayRoot.bringToFront()
-        overlayRoot.animate().alpha(1f).setDuration(180).start()
-        onVisibilityChanged?.invoke(true)
-
-        if (currentRows.isEmpty()) {
-            overlayRoot.isFocusable = true
-            overlayRoot.requestFocus()
-        } else {
-            overlayRoot.isFocusable = false
-            focusFirstCard()
-        }
-    }
-
-    fun hide() {
-        if (!isVisible) return
-
-        overlayRoot.animate()
-            .alpha(0f)
-            .setDuration(150)
-            .withEndAction {
-                overlayRoot.visibility = View.GONE
-                onVisibilityChanged?.invoke(false)
-                previousFocusView?.requestFocus()
-            }
-            .start()
-    }
-
-    fun handleBackKey(event: KeyEvent): Boolean {
-        if (isVisible && event.keyCode == KeyEvent.KEYCODE_BACK) {
-            if (event.action == KeyEvent.ACTION_UP) hide()
-            return true
-        }
-        return false
-    }
-
-    fun release() {
-        engine.clear()
-        artworkLoader.release()
-        currentRows = emptyList()
-    }
+fun release() {
+    movieEngine.clear()
+    seriesEngine.clear()
+    artworkLoader.release()
+    currentRows = emptyList()
+}
 
 // ------------------------------------------------------------
 // Helpers privados de carga (van aquí, después de release)
