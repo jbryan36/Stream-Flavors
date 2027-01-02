@@ -74,15 +74,10 @@ class MpvPlayerView @JvmOverloads constructor(
                         post { onIdleListener?.invoke() }
                     }
                 }
-
-                override fun event(eventId: Int) {
-                    if (eventId == MPV.mpvEventId.MPV_EVENT_IDLE) {
-                        post { onIdleListener?.invoke() }
-                    }
-                }
             })
         }
     }
+
 
     /**
      * Inicializa la instancia MPV.
