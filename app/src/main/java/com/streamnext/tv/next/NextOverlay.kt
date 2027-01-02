@@ -77,6 +77,24 @@ class NextOverlay(
             layoutManager = LinearLayoutManager(context, RecyclerView.VERTICAL, false)
             itemAnimator = null
             adapter = sectionsAdapter
+
+            setOnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    val focusedChild = focusedChild ?: return@setOnKeyListener false
+                    val currentPos = getChildAdapterPosition(focusedChild)
+                    if (currentPos > 0) {
+                        val targetPos = currentPos - 1
+                        scrollToPosition(targetPos)
+                        post {
+                            val prevRow = findViewHolderForAdapterPosition(targetPos)?.itemView
+                            val prevRail = prevRow?.findViewById<RecyclerView>(R.id.cardsRail)
+                            prevRail?.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+                        }
+                        return@setOnKeyListener true
+                    }
+                }
+                false
+            }
         }
 
         rootContainer.addView(overlayRoot)
