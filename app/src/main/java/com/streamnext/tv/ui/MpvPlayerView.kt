@@ -13,6 +13,7 @@ class MpvPlayerView @JvmOverloads constructor(
 ) : BaseMPVView(context, attrs) {
 
     private var initialized = false
+    var onIdleListener: (() -> Unit)? = null
 
     // Opciones aplicadas antes de inicializar libmpv.
     override fun initOptions() {
@@ -55,6 +56,14 @@ class MpvPlayerView @JvmOverloads constructor(
         mpv.observeProperty("time-pos", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_DOUBLE)
         mpv.observeProperty("duration", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_DOUBLE)
         mpv.observeProperty("pause", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
+        mpv.observeProperty("idle-active", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
+    }
+
+    override fun eventProperty(property: String, value: Boolean) {
+        super.eventProperty(property, value)
+        if (property == "idle-active" && value) {
+            onIdleListener?.invoke()
+        }
     }
 
     /**
