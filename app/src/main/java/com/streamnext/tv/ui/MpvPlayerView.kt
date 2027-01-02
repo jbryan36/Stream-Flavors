@@ -59,13 +59,6 @@ class MpvPlayerView @JvmOverloads constructor(
         mpv.observeProperty("idle-active", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
     }
 
-    override fun eventProperty(property: String, value: Boolean) {
-        super.eventProperty(property, value)
-        if (property == "idle-active" && value) {
-            onIdleListener?.invoke()
-        }
-    }
-
     /**
      * Inicializa la instancia MPV.
      * Debe llamarse antes de comenzar la reproducción.
@@ -77,6 +70,19 @@ class MpvPlayerView @JvmOverloads constructor(
             configDir = context.filesDir.path,
             cacheDir = context.cacheDir.path
         )
+
+        mpv.addObserver(object : `is`.xyz.mpv.MPV.EventObserver {
+            override fun eventProperty(property: String) {}
+            override fun eventProperty(property: String, value: Long) {}
+            override fun eventProperty(property: String, value: Double) {}
+            override fun eventProperty(property: String, value: String) {}
+            override fun eventProperty(property: String, value: Boolean) {
+                if (property == "idle-active" && value) {
+                    post { onIdleListener?.invoke() }
+                }
+            }
+            override fun event(eventId: Int) {}
+        })
 
         initialized = true
     }
