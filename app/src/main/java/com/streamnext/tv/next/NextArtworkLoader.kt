@@ -35,8 +35,8 @@ class NextArtworkLoader(
         }
 
         imageView.setImageResource(placeholderResId)
-        val reqW = imageView.width.takeIf { it > 0 } ?: 320
-        val reqH = imageView.height.takeIf { it > 0 } ?: 180
+        val reqW = imageView.width.takeIf { it > 0 } ?: 480
+        val reqH = imageView.height.takeIf { it > 0 } ?: 270
 
         ioPool.execute {
             val targetUrl = existingPosterUrl?.takeIf { it.isNotBlank() }
