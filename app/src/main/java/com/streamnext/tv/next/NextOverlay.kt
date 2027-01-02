@@ -28,11 +28,11 @@ class NextOverlay(
     private val rowsViewport: RecyclerView
     private val sectionsAdapter: NextSectionsAdapter
 
-    private var previousFocusView: View? = null
-    private var currentSeriesTt: String? = null
-    private var currentSeason: Int = 1
     private var currentRows: List<OverlayRow> = emptyList()
     private var previousFocusView: View? = null
+    //private var previousFocusView: View? = null
+    private var currentSeriesTt: String? = null
+    private var currentSeason: Int = 1
 
     val isVisible: Boolean
         get() = overlayRoot.visibility == View.VISIBLE
