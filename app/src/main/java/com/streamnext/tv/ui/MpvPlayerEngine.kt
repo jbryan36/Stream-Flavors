@@ -23,6 +23,10 @@ class MpvPlayerEngine(
     )
 
     private val mpvView = MpvPlayerView(context)
+
+    init {
+    mpvView.onIdleListener = { onMpvIdleEvent() }
+    }
     private var initialized = false
     private var released = false
     private var previousExoVisibility: Int? = null
