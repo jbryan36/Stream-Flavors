@@ -55,6 +55,68 @@ class MpvPlayerEngine(
         initialized = true
     }
 
+    // ---> AQUÍ EN EL MEDIO <---
+    fun switchSource(
+        newUrl: String,
+        subtitleUrl: String? = null,
+        headers: Map<String, String> = emptyMap()
+    ) {
+        check(!released) { "MpvPlayerEngine ya fue liberado" }
+        require(newUrl.isNotBlank()) { "La URL de reproducción está vacía" }
+
+        if (!initialized) {
+            play(newUrl, headers)
+            if (!subtitleUrl.isNullOrBlank()) addExternalSubtitle(subtitleUrl)
+            return
+        }
+
+        pendingStreamUrl = newUrl
+        pendingSubtitleUrl = subtitleUrl
+        pendingHeaders = headers
+        isSwitchingSource = true
+
+        mpvView.command("stop")
+    }
+
+    fun onMpvIdleEvent() {
+        if (!isSwitchingSource || released) return
+        val urlToPlay = pendingStreamUrl ?: return
+        val subToPlay = pendingSubtitleUrl
+        val headersToApply = pendingHeaders
+
+        pendingStreamUrl = null
+        pendingSubtitleUrl = null
+        pendingHeaders = emptyMap()
+        isSwitchingSource = false
+
+        loadCleanStream(urlToPlay, subToPlay, headersToApply)
+    }
+
+    private fun loadCleanStream(
+        url: String,
+        subtitleUrl: String?,
+        headers: Map<String, String>
+    ) {
+        mpvView.command("set", "aid", "auto")
+        mpvView.command("set", "sid", "auto")
+
+        if (headers.isNotEmpty()) {
+            val formattedHeaders = headers.map { "${it.key}: ${it.value}" }.joinToString(",")
+            mpvView.command("set", "http-header-fields", formattedHeaders)
+        } else {
+            mpvView.command("set", "http-header-fields", "")
+        }
+
+        mpvView.command("loadfile", url, "replace")
+
+        if (!subtitleUrl.isNullOrBlank()) {
+            addExternalSubtitle(subtitleUrl)
+        }
+
+        mpvView.setPaused(false)
+    }
+    // ---> FIN DEL BLOQUE <---
+    
     fun pause() {
         if (!initialized || released) return
         mpvView.setPaused(true)
