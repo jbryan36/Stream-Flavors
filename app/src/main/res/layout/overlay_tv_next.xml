@@ -21,10 +21,10 @@
         android:clipToPadding="false"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHeight_percent="0.48"
+        app:layout_constraintHeight_percent="0.58"
         app:layout_constraintStart_toStartOf="parent">
 
-        <LinearLayout
+        <!-- <LinearLayout
             android:id="@+id/tvNextHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -67,7 +67,7 @@
                 android:layout_marginStart="12dp"
                 android:textColor="#9CA3AF"
                 android:textSize="12.5sp" />
-        </LinearLayout>
+        </LinearLayout> -->
 
         <View
             android:layout_width="match_parent"
