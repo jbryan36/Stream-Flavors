@@ -28,25 +28,42 @@ class SeriesNextEngine(context: Context) {
     private val seasonEpisodesCache = mutableMapOf<String, List<NextItem>>()
     // Caché del catálogo de series del addon
     private var seriesCatalogCache: List<NextItem>? = null
+    // Caché extra para las demás pestañas por URL
+    private val tabCatalogCache = mutableMapOf<String, List<NextItem>>()
 
     // ------------------------------------------------------------
     // 1. CATÁLOGO DE SERIES DEL ADDON (PRIMERO)
     // ------------------------------------------------------------
-    fun loadSeriesCatalogFirst(
+    // 1. Carga las pestañas disponibles del addon (Movies, Recién añadidas, Anime, etc.)
+    fun loadCatalogTabs(onTabsReady: (List<CatalogTab>) -> Unit) {
+        scope.launch {
+            val config = WatchNextConfigReader.readConfig(
+                context = appContext,
+                fallbackTmdbKey = "",
+                fallbackAddonUrl = ""
+            )
+            val tabs = AddonCatalogResolver.resolveCatalogTabs(config.addonUrl, "series")
+            withContext(Dispatchers.Main) { onTabsReady(tabs) }
+        }
+    }
+
+    // 2. Carga los ítems de cualquier pestaña elegida por el usuario
+    fun loadTabItems(
+        tabUrl: String,
         currentTt: String? = null,
-        onReady: (catalog: List<NextItem>) -> Unit
+        onReady: (List<NextItem>) -> Unit
     ) {
-        seriesCatalogCache?.let { cached ->
-            val marked = markCurrentSeries(cached, currentTt)
+        tabCatalogCache[tabUrl]?.let { cached ->
+            val marked = markCurrentMovie(cached, currentTt)
             scope.launch(Dispatchers.Main) { onReady(marked) }
             return
         }
 
         scope.launch {
-            val items = fetchAddonSeriesCatalog()
+            val items = parseCatalogFromUrl(tabUrl)
             if (items.isNotEmpty()) {
-                seriesCatalogCache = items
-                val marked = markCurrentSeries(items, currentTt)
+                tabCatalogCache[tabUrl] = items
+                val marked = markCurrentMovie(items, currentTt)
                 withContext(Dispatchers.Main) { onReady(marked) }
             } else {
                 withContext(Dispatchers.Main) { onReady(emptyList()) }
@@ -54,20 +71,42 @@ class SeriesNextEngine(context: Context) {
         }
     }
 
-    private fun fetchAddonSeriesCatalog(): List<NextItem> {
-        return try {
-            val config = WatchNextConfigReader.readConfig(
-                context = appContext,
-                fallbackTmdbKey = "",
-                fallbackAddonUrl = ""
-            )
-            val base = config.addonUrl
-                .removeSuffix("/manifest.json")
-                .trimEnd('/')
-            if (base.isBlank()) return emptyList()
+    // 3. Tu método original intacto (reutiliza parseCatalogFromUrl)
+    fun loadMoviesCatalogFirst(
+        currentTt: String? = null,
+        onReady: (List<NextItem>) -> Unit
+    ) {
+        moviesCatalogCache?.let { cached ->
+            val marked = markCurrentMovie(cached, currentTt)
+            scope.launch(Dispatchers.Main) { onReady(marked) }
+            return
+        }
 
-            // Catálogo maestro de series de LAT-ADD
-            val url = AddonCatalogResolver.resolveCatalogUrl(config.addonUrl, "series") ?: return emptyList()
+        scope.launch {
+            val items = fetchAddonMoviesCatalog()
+            if (items.isNotEmpty()) {
+                moviesCatalogCache = items
+                val marked = markCurrentMovie(items, currentTt)
+                withContext(Dispatchers.Main) { onReady(marked) }
+            } else {
+                withContext(Dispatchers.Main) { onReady(emptyList()) }
+            }
+        }
+    }
+
+    private fun fetchAddonMoviesCatalog(): List<NextItem> {
+        val config = WatchNextConfigReader.readConfig(
+            context = appContext,
+            fallbackTmdbKey = "",
+            fallbackAddonUrl = ""
+        )
+        val url = AddonCatalogResolver.resolveCatalogUrl(config.addonUrl, "series")
+            ?: return emptyList()
+        return parseCatalogFromUrl(url)
+    }
+
+    private fun parseCatalogFromUrl(url: String): List<NextItem> {
+        return try {
             val body = executeGet(url) ?: return emptyList()
             val metas = JSONObject(body).optJSONArray("metas") ?: return emptyList()
 
