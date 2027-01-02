@@ -3,6 +3,9 @@ package com.streamnext.tv.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioManager
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +25,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import com.streamnext.tv.ui.PlayerSettingsDrawer
+import com.streamnext.tv.ui.PlayerNetwork
 
 class MpvActivity : ComponentActivity() {
 
