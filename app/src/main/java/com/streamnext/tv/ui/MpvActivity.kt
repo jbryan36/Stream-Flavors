@@ -655,10 +655,21 @@ subtitle = if (isCurrent) "Reproduciendo ahora" else null,
 hasSubmenu = false
 ) {
 if (!isCurrent) {
-saveCurrentProgress()
-val nextIntent = Intent(intent).apply { putExtra(PlayerActivity.EXTRA_STREAM_URL, url) }
-setIntent(nextIntent)
-startPlayback(nextIntent)
+    saveCurrentProgress()
+    currentUrl = url
+    initialPositionApplied = false
+    PlaybackSession.switchSource(url, 0L)
+
+    val subUrl = intent.getStringExtra(PlayerActivity.EXTRA_SUBTITLE_URL)
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+        ?: PlaybackSession.subtitleUrl.trim().takeIf { it.isNotBlank() }
+
+    engine?.switchSource(
+        newUrl = url,
+        subtitleUrl = subUrl
+    )
+    showOsdMessage("Cambiando a: $name")
 }
 toggleSettingsDrawer(false)
 }
