@@ -21,6 +21,7 @@ class MpvPlayerView @JvmOverloads constructor(
         mpv.setOptionString("vo", "gpu")
         mpv.setOptionString("gpu-context", "android")
         mpv.setOptionString("opengl-es", "yes")
+        mpv.setOptionString("fbo-format", "rgba8") // Evita overhead rgba16f en Mali-G31
 
         // Caché en RAM.
         mpv.setOptionString("cache", "yes")
@@ -63,7 +64,7 @@ class MpvPlayerView @JvmOverloads constructor(
      * Inicializa la instancia MPV.
      * Debe llamarse antes de comenzar la reproducción.
      */
-    fun initializePlayer() {
+fun initializePlayer() {
         if (initialized) return
 
         initialize(
@@ -72,16 +73,11 @@ class MpvPlayerView @JvmOverloads constructor(
         )
 
         mpv.addObserver(object : `is`.xyz.mpv.MPV.EventObserver {
-            override fun eventProperty(property: String) {}
-            override fun eventProperty(property: String, value: Long) {}
-            override fun eventProperty(property: String, value: Double) {}
-            override fun eventProperty(property: String, value: String) {}
-            override fun eventProperty(property: String, value: Boolean) {
-                if (property == "idle-active" && value) {
+            override fun eventProperty(property: String, value: Any?) {
+                if (property == "idle-active" && value == true) {
                     post { onIdleListener?.invoke() }
                 }
             }
-            override fun event(eventId: Int) {}
         })
 
         initialized = true
