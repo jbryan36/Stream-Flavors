@@ -490,7 +490,7 @@ private fun fetchCatalogPreviewFromConfig(): List<NextItem> {
         if (items.isNotEmpty()) {
             NextSection(
                 title = cat.optString("name", "Catálogo").ifBlank { "Catálogo" },
-                isPosterStyle = true,
+                isPosterStyle = false,
                 items = items
             )
         } else {
