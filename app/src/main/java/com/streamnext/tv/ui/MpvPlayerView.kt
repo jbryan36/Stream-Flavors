@@ -56,31 +56,31 @@ class MpvPlayerView @JvmOverloads constructor(
     }
 
     override fun observeProperties() {
-        mpv.observeProperty("time-pos", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_DOUBLE)
-        mpv.observeProperty("duration", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_DOUBLE)
-        mpv.observeProperty("pause", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
-        mpv.observeProperty("idle-active", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
-       
-        if (!observerRegistered) {
-            observerRegistered = true
-            mpv.addObserver(object : MPV.EventObserver {
-                override fun eventProperty(property: String) {
-                    if (property == "idle-active" &&
-                        (mpv.prop["idle-active"] as? Boolean == true)
-                    ) {
-                        post { onIdleListener?.invoke() }
-                    }
+    mpv.observeProperty("time-pos", MPV.mpvFormat.MPV_FORMAT_DOUBLE)
+    mpv.observeProperty("duration", MPV.mpvFormat.MPV_FORMAT_DOUBLE)
+    mpv.observeProperty("pause", MPV.mpvFormat.MPV_FORMAT_FLAG)
+    mpv.observeProperty("idle-active", MPV.mpvFormat.MPV_FORMAT_FLAG)
+
+    if (!observerRegistered) {
+        observerRegistered = true
+        mpv.addObserver(object : MPV.EventObserver {
+            override fun eventProperty(property: String) {
+                if (property == "idle-active" &&
+                    (mpv.prop["idle-active"] as? Boolean == true)
+                ) {
+                    post { onIdleListener?.invoke() }
                 }
+            }
 
-                override fun eventProperty(property: String, value: Long) {}
-                override fun eventProperty(property: String, value: Boolean) {}
-                override fun eventProperty(property: String, value: String) {}
-                override fun eventProperty(property: String, value: Double) {}
+            override fun eventProperty(property: String, value: Long) {}
+            override fun eventProperty(property: String, value: Boolean) {}
+            override fun eventProperty(property: String, value: String) {}
+            override fun eventProperty(property: String, value: Double) {}
 
-                override fun event(eventId: Int) {}
-            })
-        }
+            override fun event(eventId: Int) {}
+        })
     }
+}
 
     /**
      * Inicializa la instancia MPV.
