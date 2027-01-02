@@ -47,14 +47,14 @@ class SeriesNextEngine(context: Context) {
         }
     }
 
-    // 2. Carga los ítems de cualquier pestaña elegida por el usuario
+    // 2. Carga los ítems de cualquier pestaña de series elegida por el usuario
     fun loadTabItems(
         tabUrl: String,
         currentTt: String? = null,
         onReady: (List<NextItem>) -> Unit
     ) {
         tabCatalogCache[tabUrl]?.let { cached ->
-            val marked = markCurrentMovie(cached, currentTt)
+            val marked = markCurrentSeries(cached, currentTt)
             scope.launch(Dispatchers.Main) { onReady(marked) }
             return
         }
@@ -63,7 +63,7 @@ class SeriesNextEngine(context: Context) {
             val items = parseCatalogFromUrl(tabUrl)
             if (items.isNotEmpty()) {
                 tabCatalogCache[tabUrl] = items
-                val marked = markCurrentMovie(items, currentTt)
+                val marked = markCurrentSeries(items, currentTt)
                 withContext(Dispatchers.Main) { onReady(marked) }
             } else {
                 withContext(Dispatchers.Main) { onReady(emptyList()) }
@@ -72,21 +72,21 @@ class SeriesNextEngine(context: Context) {
     }
 
     // 3. Tu método original intacto (reutiliza parseCatalogFromUrl)
-    fun loadMoviesCatalogFirst(
+    fun loadSeriesCatalogFirst(
         currentTt: String? = null,
         onReady: (List<NextItem>) -> Unit
     ) {
-        moviesCatalogCache?.let { cached ->
-            val marked = markCurrentMovie(cached, currentTt)
+        seriesCatalogCache?.let { cached ->
+            val marked = markCurrentSeries(cached, currentTt)
             scope.launch(Dispatchers.Main) { onReady(marked) }
             return
         }
 
         scope.launch {
-            val items = fetchAddonMoviesCatalog()
+            val items = fetchAddonSeriesCatalog()
             if (items.isNotEmpty()) {
-                moviesCatalogCache = items
-                val marked = markCurrentMovie(items, currentTt)
+                seriesCatalogCache = items
+                val marked = markCurrentSeries(items, currentTt)
                 withContext(Dispatchers.Main) { onReady(marked) }
             } else {
                 withContext(Dispatchers.Main) { onReady(emptyList()) }
@@ -94,7 +94,7 @@ class SeriesNextEngine(context: Context) {
         }
     }
 
-    private fun fetchAddonMoviesCatalog(): List<NextItem> {
+    private fun fetchAddonSeriesCatalog(): List<NextItem> {
         val config = WatchNextConfigReader.readConfig(
             context = appContext,
             fallbackTmdbKey = "",
