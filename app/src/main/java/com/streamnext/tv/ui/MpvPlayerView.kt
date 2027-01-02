@@ -14,6 +14,7 @@ class MpvPlayerView @JvmOverloads constructor(
 ) : BaseMPVView(context, attrs) {
 
     private var initialized = false
+    private var observerRegistered = false
     var onIdleListener: (() -> Unit)? = null
 
     // Opciones aplicadas antes de inicializar libmpv.
@@ -71,9 +72,12 @@ class MpvPlayerView @JvmOverloads constructor(
                     }
                 }
 
-                override fun event(eventId: Int) {
-                    // noop
-                }
+                override fun eventProperty(property: String, value: Long) {}
+                override fun eventProperty(property: String, value: Boolean) {}
+                override fun eventProperty(property: String, value: String) {}
+                override fun eventProperty(property: String, value: Double) {}
+
+                override fun event(eventId: Int) {}
             })
         }
     }
