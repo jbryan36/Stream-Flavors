@@ -26,14 +26,54 @@ class MovieNextEngine(context: Context) {
         .followRedirects(true)
         .build()
 
-    // Caché del catálogo maestro de películas
+    // Caché del catálogo maestro (lo que ya tienes)
     private var moviesCatalogCache: List<NextItem>? = null
+    // Caché extra para las demás pestañas por URL
+    private val tabCatalogCache = mutableMapOf<String, List<NextItem>>()
     // Caché de sagas por tt
     private val sagaCache = mutableMapOf<String, List<NextItem>>()
 
     // ------------------------------------------------------------
     // 1. CATÁLOGO MAESTRO DE PELÍCULAS DEL ADDON (PRIMERO)
     // ------------------------------------------------------------
+     // 1. Carga las pestañas disponibles del addon (Movies, Recién añadidas, Anime, etc.)
+    fun loadCatalogTabs(onTabsReady: (List<CatalogTab>) -> Unit) {
+        scope.launch {
+            val config = WatchNextConfigReader.readConfig(
+                context = appContext,
+                fallbackTmdbKey = "",
+                fallbackAddonUrl = ""
+            )
+            val tabs = AddonCatalogResolver.resolveCatalogTabs(config.addonUrl, "movie")
+            withContext(Dispatchers.Main) { onTabsReady(tabs) }
+        }
+    }
+
+    // 2. Carga los ítems de cualquier pestaña elegida por el usuario
+    fun loadTabItems(
+        tabUrl: String,
+        currentTt: String? = null,
+        onReady: (List<NextItem>) -> Unit
+    ) {
+        tabCatalogCache[tabUrl]?.let { cached ->
+            val marked = markCurrentMovie(cached, currentTt)
+            scope.launch(Dispatchers.Main) { onReady(marked) }
+            return
+        }
+
+        scope.launch {
+            val items = parseCatalogFromUrl(tabUrl)
+            if (items.isNotEmpty()) {
+                tabCatalogCache[tabUrl] = items
+                val marked = markCurrentMovie(items, currentTt)
+                withContext(Dispatchers.Main) { onReady(marked) }
+            } else {
+                withContext(Dispatchers.Main) { onReady(emptyList()) }
+            }
+        }
+    }
+
+    // 3. Tu método original intacto (reutiliza parseCatalogFromUrl)
     fun loadMoviesCatalogFirst(
         currentTt: String? = null,
         onReady: (List<NextItem>) -> Unit
@@ -57,19 +97,18 @@ class MovieNextEngine(context: Context) {
     }
 
     private fun fetchAddonMoviesCatalog(): List<NextItem> {
-        return try {
-            val config = WatchNextConfigReader.readConfig(
-                context = appContext,
-                fallbackTmdbKey = "",
-                fallbackAddonUrl = ""
-            )
-            val base = config.addonUrl
-                .removeSuffix("/manifest.json")
-                .trimEnd('/')
-            if (base.isBlank()) return emptyList()
+        val config = WatchNextConfigReader.readConfig(
+            context = appContext,
+            fallbackTmdbKey = "",
+            fallbackAddonUrl = ""
+        )
+        val url = AddonCatalogResolver.resolveCatalogUrl(config.addonUrl, "movie")
+            ?: return emptyList()
+        return parseCatalogFromUrl(url)
+    }
 
-            // Catálogo maestro de películas de LAT-ADD
-            val url = AddonCatalogResolver.resolveCatalogUrl(config.addonUrl, "movie") ?: return emptyList()
+    private fun parseCatalogFromUrl(url: String): List<NextItem> {
+        return try {
             val body = executeGet(url) ?: return emptyList()
             val metas = JSONObject(body).optJSONArray("metas") ?: return emptyList()
 
