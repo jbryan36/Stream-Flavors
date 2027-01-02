@@ -67,6 +67,11 @@ class MpvActivity : ComponentActivity() {
 
     private var keySeekStartPos = -1L
     private var keySeekAccumulated = 0L
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var hasAudioFocus = false
+    private var mediaSession: MediaSession? = null
+    private var hdmiDeviceCallback: AudioDeviceCallback? = null
 
     private val hideControlsRunnable = Runnable { tvUi.hideControls() }
     private val clearOsdRunnable = Runnable {
