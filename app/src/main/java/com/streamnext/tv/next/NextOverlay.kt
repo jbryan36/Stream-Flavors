@@ -21,6 +21,7 @@ class NextOverlay(
     private val rootContainer: ViewGroup,
     private val onLoadImage: ((ImageView, String?) -> Unit)? = null,
     private val onLaunchStremioLink: (String) -> Unit,
+    private val onPlayResolvedStream: ((chosen: ResolvedStreamCandidate, all: List<ResolvedStreamCandidate>, title: String) -> Unit)? = null,
     private val onVisibilityChanged: ((Boolean) -> Unit)? = null
 ) {
     private val context: Context = rootContainer.context
@@ -31,6 +32,12 @@ class NextOverlay(
     private val overlayRoot: FrameLayout
     private val verticalScroll: ScrollView
     private val rowsContainer: LinearLayout
+    private val nextNetwork = NextNetwork(
+    configProvider = {
+        val cfg = WatchNextConfigReader.readConfig(context, "", "")
+        if (cfg.addonUrl.isBlank()) null else NextAddonConfig(addonBaseUrl = cfg.addonUrl)
+    }
+)
 
     private var catalogSections: List<NextSection> = emptyList()
     private var seriesTopSection: NextSection? = null
@@ -298,7 +305,143 @@ class NextOverlay(
     ): View {
         val cardView = LayoutInflater.from(context)
             .inflate(R.layout.item_next_card, sectionBox as? ViewGroup, false)
+                var loadedStreams: List<ResolvedStreamCandidate> = emptyList()
+        var selectedStreamIdx = 0
+        var isSelectingSource = false
 
+        val sourcePickerOverlay = LinearLayout(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#E60B0F17"))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            visibility = View.GONE
+        }
+
+        val sourceCounterText = TextView(context).apply {
+            setTextColor(Color.parseColor("#34D399"))
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER
+        }
+
+        val sourceNameText = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        sourcePickerOverlay.addView(sourceCounterText)
+        sourcePickerOverlay.addView(sourceNameText)
+        (thumbFrame as? ViewGroup)?.addView(sourcePickerOverlay)
+
+        fun updateSourcePickerUi() {
+            val current = loadedStreams.getOrNull(selectedStreamIdx) ?: return
+            sourceCounterText.text = "▲  Fuente ${selectedStreamIdx + 1} de ${loadedStreams.size}  ▼"
+            sourceNameText.text = current.title
+        }
+
+        fun exitSourcePickerMode() {
+            isSelectingSource = false
+            sourcePickerOverlay.visibility = View.GONE
+            nextNetwork.cancelPending()
+        }
+
+        cardView.setOnFocusChangeListener { v, hasFocus ->
+            val scale = if (hasFocus) 1.04f else 1.0f
+            v.animate().scaleX(scale).scaleY(scale).setDuration(130).start()
+            if (hasFocus) {
+                hScroll.smoothScrollTo((v.left - dp(48)).coerceAtLeast(0), 0)
+                verticalScroll.smoothScrollTo(0, (sectionBox.top - dp(16)).coerceAtLeast(0))
+            } else if (isSelectingSource) {
+                exitSourcePickerMode()
+            }
+        }
+
+        cardView.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+
+            if (isSelectingSource && loadedStreams.isNotEmpty()) {
+                when (keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> {
+                        selectedStreamIdx = (selectedStreamIdx - 1 + loadedStreams.size) % loadedStreams.size
+                        updateSourcePickerUi()
+                        return@setOnKeyListener true
+                    }
+                    KeyEvent.KEYCODE_DPAD_DOWN -> {
+                        selectedStreamIdx = (selectedStreamIdx + 1) % loadedStreams.size
+                        updateSourcePickerUi()
+                        return@setOnKeyListener true
+                    }
+                    KeyEvent.KEYCODE_BACK -> {
+                        exitSourcePickerMode()
+                        return@setOnKeyListener true
+                    }
+                }
+            }
+
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP && rowIndex == 0) {
+                hide()
+                return@setOnKeyListener true
+            }
+            false
+        }
+
+        cardView.setOnClickListener {
+            // Segundo clic: lanza el stream elegido directamente sin salir del player
+            if (isSelectingSource && loadedStreams.isNotEmpty()) {
+                val chosen = loadedStreams[selectedStreamIdx]
+                exitSourcePickerMode()
+                hide()
+                onPlayResolvedStream?.invoke(chosen, loadedStreams, item.title)
+                return@setOnClickListener
+            }
+
+            @Suppress("UNCHECKED_CAST")
+            val data = item.payload as? Map<String, Any?>
+            val tt = (data?.get("imdbId") as? String)?.takeIf { it.startsWith("tt") }
+                ?: item.id.substringBefore(":").takeIf { it.startsWith("tt") }
+            val type = (data?.get("mediaType") as? String) ?: "movie"
+            val s = (data?.get("season") as? Number)?.toInt()
+            val e = (data?.get("episode") as? Number)?.toInt()
+
+            if (tt.isNullOrBlank()) return@setOnClickListener
+
+            sourcePickerOverlay.visibility = View.VISIBLE
+            sourceCounterText.text = "Conectando..."
+            sourceNameText.text = "Buscando fuentes"
+
+            nextNetwork.resolveStreams(
+                mediaType = type,
+                imdbId = tt,
+                season = if (type.equals("series", true)) (s ?: 1) else null,
+                episode = if (type.equals("series", true)) (e ?: 1) else null
+            ) { result ->
+                cardView.post {
+                    val streams = result.getOrNull().orEmpty()
+                    if (streams.isEmpty()) {
+                        sourceCounterText.text = "Sin fuentes"
+                        sourceNameText.text = "No disponible"
+                        cardView.postDelayed({ exitSourcePickerMode() }, 1200)
+                    } else if (streams.size == 1) {
+                        exitSourcePickerMode()
+                        hide()
+                        onPlayResolvedStream?.invoke(streams.first(), streams, item.title)
+                    } else {
+                        loadedStreams = streams
+                        selectedStreamIdx = 0
+                        isSelectingSource = true
+                        updateSourcePickerUi()
+                    }
+                }
+            }
+        }
         val thumbFrame = cardView.findViewById<View>(R.id.thumbFrame)
         val imageView = cardView.findViewById<ImageView>(R.id.cardImage)
         val badgeView = cardView.findViewById<TextView>(R.id.thumbBadge)
