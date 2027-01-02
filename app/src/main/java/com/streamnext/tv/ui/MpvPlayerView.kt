@@ -64,10 +64,8 @@ class MpvPlayerView @JvmOverloads constructor(
     if (!observerRegistered) {
         observerRegistered = true
         mpv.addObserver(object : MPV.EventObserver {
-            override fun eventProperty(property: String) {
-                if (property == "idle-active" &&
-                    (mpv.prop["idle-active"] as? Boolean == true)
-                ) {
+            override fun eventProperty(property: String, value: Boolean) {
+                if (property == "idle-active" && value) {
                     post { onIdleListener?.invoke() }
                 }
             }
