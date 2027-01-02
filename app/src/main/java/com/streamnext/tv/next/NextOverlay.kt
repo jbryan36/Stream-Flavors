@@ -18,7 +18,8 @@ class NextOverlay(
     private val onVisibilityChanged: ((Boolean) -> Unit)? = null
 ) {
     private val context: Context = rootContainer.context
-    private val engine = NextEngine(context)
+    private val movieEngine = MovieNextEngine(context)
+    private val seriesEngine = SeriesNextEngine(context)
     private val artworkLoader = NextArtworkLoader()
 
     private val overlayRoot: View
@@ -103,15 +104,21 @@ class NextOverlay(
     /**
      * Paso 1: Carga el catálogo permanente del addon guardado en WatchNextConfigReader
      */
-    fun bindMedia(
-        imdbId: String,
-        mediaType: String,
-        rawTitle: String,
-        season: Int = 1,
-        currentEpisode: Int = 1
-    ) {
-        compactTitle.text = rawTitle.ifBlank { "Catálogo" }
+fun bindMedia(
+    imdbId: String,
+    mediaType: String,
+    rawTitle: String,
+    season: Int = 1,
+    currentEpisode: Int = 1
+) {
+    compactTitle.text = rawTitle.ifBlank { "Catálogo" }
 
+    if (mediaType.equals("series", ignoreCase = true)) {
+        bindSeries(imdbId, season, currentEpisode)
+    } else {
+        bindMovie(imdbId, rawTitle)
+    }
+}
         val config = WatchNextConfigReader.readConfig(
             context = context,
             fallbackTmdbKey = "",
@@ -186,6 +193,88 @@ class NextOverlay(
         currentRows = emptyList()
     }
 
+// ------------------------------------------------------------
+// Helpers privados de carga (van aquí, después de release)
+// ------------------------------------------------------------
+
+private fun bindSeries(
+    imdbId: String,
+    rawTitle: String,
+    season: Int,
+    currentEpisode: Int
+) {
+    val cleanTt = imdbId.trim().substringBefore(":")
+    currentSeriesTt = cleanTt
+    currentSeason = season
+
+    seriesEngine.loadForSeriesPlayback(
+        imdbId = cleanTt,
+        season = season,
+        currentEpisode = currentEpisode,
+        onCatalog = { catalog ->
+            val catalogRow = OverlayRow.Cards(
+                title = "LAT-ADD Series",
+                tag = "",
+                isPosterStyle = true,
+                items = catalog
+            )
+            currentRows = listOf(catalogRow)
+            sectionsAdapter.submitRows(currentRows)
+            if (isVisible && currentRows.isNotEmpty()) focusFirstCard()
+        },
+        onEpisodes = { header, episodes ->
+            val episodesRow = OverlayRow.Cards(
+                title = header,
+                tag = "",
+                isPosterStyle = false,
+                items = episodes
+            )
+            val catalogRow = currentRows.firstOrNull()
+            currentRows = buildList {
+                if (catalogRow != null) add(catalogRow)
+                add(episodesRow)
+            }
+            sectionsAdapter.submitRows(currentRows)
+            if (isVisible && currentRows.isNotEmpty()) focusFirstCard()
+        }
+    )
+}
+
+private fun bindMovie(imdbId: String, rawTitle: String) {
+    val cleanTt = imdbId.trim().substringBefore(":")
+
+    movieEngine.loadForMoviePlayback(
+        imdbId = cleanTt,
+        rawTitle = rawTitle,
+        onCatalog = { catalog ->
+            val catalogRow = OverlayRow.Cards(
+                title = "LAT-ADD Movies",
+                tag = "",
+                isPosterStyle = true,
+                items = catalog
+            )
+            currentRows = listOf(catalogRow)
+            sectionsAdapter.submitRows(currentRows)
+            if (isVisible && currentRows.isNotEmpty()) focusFirstCard()
+        },
+        onRelated = { header, related ->
+            val relatedRow = OverlayRow.Cards(
+                title = header,
+                tag = "",
+                isPosterStyle = true,
+                items = related
+            )
+            val catalogRow = currentRows.firstOrNull()
+            currentRows = buildList {
+                if (catalogRow != null) add(catalogRow)
+                add(relatedRow)
+            }
+            sectionsAdapter.submitRows(currentRows)
+            if (isVisible && currentRows.isNotEmpty()) focusFirstCard()
+        }
+    )
+}
+    
     private fun focusFirstCard() {
         rowsViewport.post {
             val firstRowView = rowsViewport.findViewHolderForAdapterPosition(0)?.itemView
