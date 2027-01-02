@@ -79,12 +79,15 @@ class MpvPlayerEngine(
             return
         }
 
-        pendingStreamUrl = newUrl
-        pendingSubtitleUrl = subtitleUrl
-        pendingHeaders = headers
-        isSwitchingSource = true
-
+        // 1. Detiene descarga, vacía caché y libera códecs sin destruir el SurfaceView
         mpvView.command("stop")
+
+        // 2. Carga la nueva fuente limpia en cuanto libmpv termina de vaciar buffers
+        mpvView.postDelayed({
+            if (!released) {
+                loadCleanStream(newUrl, subtitleUrl, headers)
+            }
+        }, 250L)
     }
 
     fun onMpvIdleEvent() {
