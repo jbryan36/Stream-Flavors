@@ -6,6 +6,13 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+data class CatalogTab(
+    val id: String,
+    val title: String,
+    val type: String,
+    val url: String
+)
+
 object AddonCatalogResolver {
 
     private val client = OkHttpClient.Builder()
@@ -14,57 +21,69 @@ object AddonCatalogResolver {
         .followRedirects(true)
         .build()
 
-    // Caché en memoria: clave = "$base|$mediaType", valor = catalogId real
-    private val catalogIdCache = ConcurrentHashMap<String, String>()
+    // Caché en memoria: clave = "$base|$mediaType", valor = lista de pestañas
+    private val tabsCache = ConcurrentHashMap<String, List<CatalogTab>>()
 
     /**
-     * Devuelve la URL completa del catálogo (ej. "$base/catalog/movie/top.json")
-     * leyendo dinámicamente el manifest.json de cualquier addon de Stremio.
+     * Devuelve todas las pestañas navegables de un addon para "movie" o "series".
      */
-    fun resolveCatalogUrl(addonUrl: String, mediaType: String): String? {
+    fun resolveCatalogTabs(addonUrl: String, mediaType: String): List<CatalogTab> {
         val base = addonUrl
             .removeSuffix("/manifest.json")
             .trimEnd('/')
-        if (base.isBlank()) return null
+        if (base.isBlank()) return emptyList()
 
         val cacheKey = "$base|$mediaType"
-        catalogIdCache[cacheKey]?.let { cachedId ->
-            return "$base/catalog/$mediaType/$cachedId.json"
-        }
+        tabsCache[cacheKey]?.let { return it }
 
-        val manifestJson = fetchText("$base/manifest.json") ?: return null
-        val catalogs = runCatching {
-            JSONObject(manifestJson).optJSONArray("catalogs")
-        }.getOrNull() ?: return null
+        val manifestText = fetchText("$base/manifest.json") ?: return emptyList()
+        val root = runCatching { JSONObject(manifestText) }.getOrNull() ?: return emptyList()
+        val addonName = root.optString("name").trim()
+        val catalogs = root.optJSONArray("catalogs") ?: return emptyList()
 
-        var chosenId: String? = null
+        val tabs = mutableListOf<CatalogTab>()
         for (i in 0 until catalogs.length()) {
             val cat = catalogs.optJSONObject(i) ?: continue
             val type = cat.optString("type").trim()
             val id = cat.optString("id").trim()
             if (!type.equals(mediaType, ignoreCase = true) || id.isBlank()) continue
 
+            // Ignorar catálogos que solo funcionan con búsqueda obligatoria
             val extra = cat.optJSONArray("extra")
             val isSearchOnly = (0 until (extra?.length() ?: 0)).any { idx ->
                 val ex = extra?.optJSONObject(idx)
                 ex?.optString("name") == "search" && ex.optBoolean("isRequired", false)
             }
+            if (isSearchOnly) continue
 
-            if (!isSearchOnly) {
-                chosenId = id
-                break
-            } else if (chosenId == null) {
-                chosenId = id
-            }
+            // Limpia el nombre de la pestaña (ej: "LAT-ADD Recién añadidas" -> "Recién añadidas")
+            val rawName = cat.optString("name").trim()
+            val cleanTitle = rawName
+                .removePrefix(addonName)
+                .trim(' ', '-', ':', '|')
+                .ifBlank { if (mediaType == "movie") "Películas" else "Series" }
+
+            tabs += CatalogTab(
+                id = id,
+                title = cleanTitle,
+                type = type,
+                url = "$base/catalog/$type/$id.json"
+            )
         }
 
-        val finalId = chosenId ?: return null
-        catalogIdCache[cacheKey] = finalId
-        return "$base/catalog/$mediaType/$finalId.json"
+        if (tabs.isNotEmpty()) {
+            tabsCache[cacheKey] = tabs
+        }
+        return tabs
+    }
+
+    // Mantiene compatibilidad con el catálogo principal (la primera pestaña)
+    fun resolveCatalogUrl(addonUrl: String, mediaType: String): String? {
+        return resolveCatalogTabs(addonUrl, mediaType).firstOrNull()?.url
     }
 
     fun clearCache() {
-        catalogIdCache.clear()
+        tabsCache.clear()
     }
 
     private fun fetchText(url: String): String? {
