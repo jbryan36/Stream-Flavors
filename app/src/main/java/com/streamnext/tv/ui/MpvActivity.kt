@@ -6,6 +6,14 @@ import android.graphics.Color
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.LoudnessEnhancer
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -105,6 +113,187 @@ class MpvActivity : ComponentActivity() {
         }
     }
 
+@Suppress("DEPRECATION")
+private val legacyAudioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+    when (focusChange) {
+        AudioManager.AUDIOFOCUS_LOSS,
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+            hasAudioFocus = false
+            engine?.pause()
+            updateMediaSessionPlaybackState(paused = true)
+        }
+        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+            // En libmpv el ducking por volumen de app no es tan limpio como en Exo;
+            // si prefieres no bajar volumen, mantén reproducción o pausa según tu gusto.
+        }
+        AudioManager.AUDIOFOCUS_GAIN -> {
+            hasAudioFocus = true
+            updateMediaSessionPlaybackState(paused = engine?.isPaused() == true)
+        }
+    }
+}
+
+private fun initMediaSession() {
+    if (mediaSession != null) return
+    mediaSession = MediaSession(this, "StreamNextMpvSession").apply {
+        setCallback(object : MediaSession.Callback() {
+            override fun onPlay() {
+                if (requestMpvAudioFocus()) {
+                    engine?.resume()
+                    updateMediaSessionPlaybackState(paused = false)
+                }
+            }
+
+            override fun onPause() {
+                engine?.pause()
+                updateMediaSessionPlaybackState(paused = true)
+            }
+
+            override fun onSeekTo(pos: Long) {
+                engine?.seekTo(pos)
+                updateMediaSessionPlaybackState(paused = engine?.isPaused() == true)
+            }
+
+            override fun onFastForward() {
+                engine?.seekBy(10_000L)
+            }
+
+            override fun onRewind() {
+                engine?.seekBy(-10_000L)
+            }
+        })
+        isActive = true
+    }
+}
+
+private fun updateMediaMetadata(title: String, durationMs: Long) {
+    val meta = MediaMetadata.Builder()
+        .putString(MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { "Reproducción" })
+        .apply {
+            if (durationMs > 0L) {
+                putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
+            }
+        }
+        .build()
+    mediaSession?.setMetadata(meta)
+}
+
+private fun updateMediaSessionPlaybackState(paused: Boolean) {
+    val state = if (paused) PlaybackState.STATE_PAUSED else PlaybackState.STATE_PLAYING
+    val pos = engine?.getCurrentPosition() ?: 0L
+    val actions = PlaybackState.ACTION_PLAY or
+        PlaybackState.ACTION_PAUSE or
+        PlaybackState.ACTION_PLAY_PAUSE or
+        PlaybackState.ACTION_SEEK_TO or
+        PlaybackState.ACTION_FAST_FORWARD or
+        PlaybackState.ACTION_REWIND
+    val playbackState = PlaybackState.Builder()
+        .setActions(actions)
+        .setState(state, pos, if (paused) 0f else (engine?.getSpeed() ?: 1f))
+        .build()
+    mediaSession?.setPlaybackState(playbackState)
+}
+
+@Suppress("DEPRECATION")
+private fun requestMpvAudioFocus(): Boolean {
+    val am = audioManager ?: (getSystemService(AUDIO_SERVICE) as AudioManager).also { audioManager = it }
+    if (hasAudioFocus) return true
+
+    val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+            .build()
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attrs)
+            .setAcceptsDelayedFocusGain(true)
+            .setOnAudioFocusChangeListener(legacyAudioFocusListener, mainHandler)
+            .build()
+        audioFocusRequest = req
+        am.requestAudioFocus(req)
+    } else {
+        am.requestAudioFocus(
+            legacyAudioFocusListener,
+            AudioManager.STREAM_MUSIC,
+            AudioManager.AUDIOFOCUS_GAIN
+        )
+    }
+
+    hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    return hasAudioFocus
+}
+
+@Suppress("DEPRECATION")
+private fun abandonMpvAudioFocus() {
+    val am = audioManager ?: return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+        audioFocusRequest = null
+    } else {
+        am.abandonAudioFocus(legacyAudioFocusListener)
+    }
+    hasAudioFocus = false
+}
+
+private fun detectHdmiPassthroughEncodings(): Set<Int> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return emptySet()
+    val am = audioManager ?: (getSystemService(AUDIO_SERVICE) as AudioManager).also { audioManager = it }
+    val hdmiTypes = buildSet {
+        add(AudioDeviceInfo.TYPE_HDMI)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            add(AudioDeviceInfo.TYPE_HDMI_ARC)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(AudioDeviceInfo.TYPE_HDMI_EARC)
+        }
+    }
+    val supported = linkedSetOf<Int>()
+    am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        .filter { it.type in hdmiTypes }
+        .forEach { device ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                device.encodings.forEach { enc ->
+                    when (enc) {
+                        AudioFormat.ENCODING_AC3,
+                        AudioFormat.ENCODING_E_AC3,
+                        AudioFormat.ENCODING_E_AC3_JOC,
+                        AudioFormat.ENCODING_DTS,
+                        AudioFormat.ENCODING_DTS_HD,
+                        AudioFormat.ENCODING_DOLBY_TRUEHD -> supported.add(enc)
+                    }
+                }
+            }
+        }
+    return supported
+}
+
+private fun registerHdmiDeviceCallback(onChanged: (Set<Int>) -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || hdmiDeviceCallback != null) return
+    val am = audioManager ?: (getSystemService(AUDIO_SERVICE) as AudioManager).also { audioManager = it }
+    val cb = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            onChanged(detectHdmiPassthroughEncodings())
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            onChanged(detectHdmiPassthroughEncodings())
+        }
+    }
+    hdmiDeviceCallback = cb
+    am.registerAudioDeviceCallback(cb, mainHandler)
+}
+
+private fun releaseAudioSessionAndCallbacks() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        hdmiDeviceCallback?.let { audioManager?.unregisterAudioDeviceCallback(it) }
+    }
+    hdmiDeviceCallback = null
+    abandonMpvAudioFocus()
+    mediaSession?.isActive = false
+    mediaSession?.release()
+    mediaSession = null
+}
+    
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -165,7 +354,8 @@ nextOverlay = com.streamnext.tv.next.NextOverlay(
 
         setupUiListeners()
         setContentView(layoutHelper.rootView)
-
+        initMediaSession()
+        registerHdmiDeviceCallback { _ -> }
         startPlayback(intent)
     }
 
@@ -227,6 +417,9 @@ nextOverlay.bindMedia(
             mpv.addExternalSubtitle(subUrl)
         }
 
+        requestMpvAudioFocus()
+        updateMediaMetadata(fallbackTitle, 0L)
+        updateMediaSessionPlaybackState(paused = false)
         showControlsWithTimeout(autoHide = true)
     }
 
@@ -503,8 +696,13 @@ return true
 }
 eng.togglePause()
 val playing = !eng.isPaused()
-if (playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+if (playing) {
+    requestMpvAudioFocus()
+    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+} else {
+    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+}
+updateMediaSessionPlaybackState(paused = !playing)
 showControlsWithTimeout(autoHide = playing)
 return true
 }
@@ -645,6 +843,7 @@ mainHandler.removeCallbacks(uiTicker)
 mainHandler.removeCallbacks(progressSaverTicker)
 saveCurrentProgress()
 engine?.pause()
+updateMediaSessionPlaybackState(paused = true)
 }
 override fun onDestroy() {
 mainHandler.removeCallbacksAndMessages(null)
@@ -653,6 +852,7 @@ engine?.release()
 engine = null
 if (::nextOverlay.isInitialized) {
     nextOverlay.release()
+    releaseAudioSessionAndCallbacks()
 }
 super.onDestroy()
 }
