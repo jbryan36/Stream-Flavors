@@ -34,7 +34,6 @@ class SeriesNextEngine(context: Context) {
     // ------------------------------------------------------------
     // 1. CATÁLOGO DE SERIES DEL ADDON (PRIMERO)
     // ------------------------------------------------------------
-    // 1. Carga las pestañas disponibles del addon (Movies, Recién añadidas, Anime, etc.)
     fun loadCatalogTabs(onTabsReady: (List<CatalogTab>) -> Unit) {
         scope.launch {
             val config = WatchNextConfigReader.readConfig(
