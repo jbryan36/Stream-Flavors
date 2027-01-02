@@ -6,6 +6,7 @@ import android.util.AttributeSet
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import `is`.xyz.mpv.BaseMPVView
+import `is`.xyz.mpv.MPV
 
 class MpvPlayerView @JvmOverloads constructor(
     context: Context,
@@ -58,15 +59,24 @@ class MpvPlayerView @JvmOverloads constructor(
         mpv.observeProperty("duration", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_DOUBLE)
         mpv.observeProperty("pause", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("idle-active", `is`.xyz.mpv.MPV.mpvFormat.MPV_FORMAT_FLAG)
-    }
+       
+        if (!observerRegistered) {
+            observerRegistered = true
+            mpv.addObserver(object : MPV.EventObserver {
+                override fun eventProperty(property: String) {
+                    if (property == "idle-active" &&
+                        (mpv.prop["idle-active"] as? Boolean == true)
+                    ) {
+                        post { onIdleListener?.invoke() }
+                    }
+                }
 
-    mpv.addObserver(object : `is`.xyz.mpv.MPV.EventObserver {
-    override fun eventProperty(property: String) {
-        if (property == "idle-active" && (mpv.prop["idle-active"] as? Boolean == true)) {
-            post { onIdleListener?.invoke() }
+                override fun event(eventId: Int) {
+                    // noop
+                }
+            })
         }
     }
-})
 
     /**
      * Inicializa la instancia MPV.
