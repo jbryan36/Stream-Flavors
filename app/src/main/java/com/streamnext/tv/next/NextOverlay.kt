@@ -22,15 +22,13 @@ class NextOverlay(
     private val seriesEngine = SeriesNextEngine(context)
     private val artworkLoader = NextArtworkLoader()
 
-    private val overlayRoot: View
-    private val compactTitle: TextView
-    private val compactTime: TextView
-    private val rowsViewport: RecyclerView
-    private val sectionsAdapter: NextSectionsAdapter
+    private val overlayRoot: FrameLayout
+    private val verticalScroll: ScrollView
+    private val rowsContainer: LinearLayout
 
-    private var currentRows: List<OverlayRow> = emptyList()
+    private var catalogSections: List<NextSection> = emptyList()
+    private var seriesTopSection: NextSection? = null
     private var previousFocusView: View? = null
-    //private var previousFocusView: View? = null
     private var currentSeriesTt: String? = null
     private var currentSeason: Int = 1
 
@@ -38,72 +36,55 @@ class NextOverlay(
         get() = overlayRoot.visibility == View.VISIBLE
 
     init {
-        overlayRoot = LayoutInflater.from(context)
-            .inflate(R.layout.overlay_tv_next, rootContainer, false)
-            .apply {
-                visibility = View.GONE
-                alpha = 0f
-                elevation = 24f
-            }
-
-        compactTitle = overlayRoot.findViewById(R.id.compactTitle)
-        compactTime = overlayRoot.findViewById(R.id.compactTime)
-        rowsViewport = overlayRoot.findViewById(R.id.rowsViewport)
-
-        sectionsAdapter = NextSectionsAdapter(
-            onLoadImage = { imageView, url ->
-                if (onLoadImage != null) {
-                    onLoadImage.invoke(imageView, url)
-                } else {
-                    artworkLoader.loadOptimizedThumbnail(
-                        imageView = imageView,
-                        existingPosterUrl = url,
-                        imdbId = url,
-                        title = url.orEmpty(),
-                        year = null,
-                        mediaType = "series",
-                        placeholderResId = android.R.color.darker_gray
-                    )
-                }
-            },
-            onSeasonSelected = { _ ->
-                // Reservado para el paso 2 cuando conectemos SeriesNextEngine
-            },
-            onItemClick = { item ->
-                hide()
-                buildStremioLink(item)?.let { stremioUri ->
-                    onLaunchStremioLink(stremioUri)
-                }
-            }
+        val bgGradient = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                Color.parseColor("#B3000000"),
+                Color.parseColor("#EB000000")
+            )
         )
 
-        rowsViewport.apply {
-            layoutManager = LinearLayoutManager(context, RecyclerView.VERTICAL, false)
-            itemAnimator = null
-            adapter = sectionsAdapter
-
-            setOnKeyListener { _, keyCode, event ->
-                if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                    val focusedChild = focusedChild ?: return@setOnKeyListener false
-                    val currentPos = getChildAdapterPosition(focusedChild)
-                    if (currentPos > 0) {
-                        val targetPos = currentPos - 1
-                        scrollToPosition(targetPos)
-                        post {
-                            val prevRow = findViewHolderForAdapterPosition(targetPos)?.itemView
-                            val prevRail = prevRow?.findViewById<RecyclerView>(R.id.cardsRail)
-                            prevRail?.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
-                        }
-                        return@setOnKeyListener true
-                    }
-                }
-                false
-            }
+        overlayRoot = FrameLayout(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            background = bgGradient
+            visibility = View.GONE
+            alpha = 0f
+            elevation = 24f
+            clipChildren = false
+            clipToPadding = false
         }
 
+        verticalScroll = ScrollView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            isVerticalScrollBarEnabled = false
+            isFocusable = false
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, dp(285), 0, dp(40))
+        }
+
+        rowsContainer = LinearLayout(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        verticalScroll.addView(rowsContainer)
+        overlayRoot.addView(verticalScroll)
         rootContainer.addView(overlayRoot)
     }
-
     /**
      * Paso 1: Carga el catálogo permanente del addon guardado en WatchNextConfigReader
      */
