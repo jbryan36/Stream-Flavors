@@ -10,6 +10,20 @@ import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.streamnext.tv.R
+import android.widget.FrameLayout
+import android.graphics.Color
+import android.graphics.Typeface
+import android.hardware.display.DisplayManager
+import android.graphics.drawable.GradientDrawable
+import android.transition.TransitionManager
+import android.util.TypedValue
+import android.widget.LinearLayout
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import android.view.animation.DecelerateInterpolator
 
 class NextOverlay(
     private val rootContainer: ViewGroup,
