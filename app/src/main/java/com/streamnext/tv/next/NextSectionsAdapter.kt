@@ -140,8 +140,8 @@ init {
             val view = LayoutInflater.from(parent.context)
                 .inflate(R.layout.item_next_card, parent, false)
             val dp = parent.context.resources.displayMetrics.density
-            val targetW = ((if (isPosterStyle) 140 else 245) * dp).toInt()
-            val targetH = ((if (isPosterStyle) 205 else 128) * dp).toInt()
+            val targetW = ((if (isPosterStyle) 140 else 215) * dp).toInt()
+            val targetH = ((if (isPosterStyle) 205 else 118) * dp).toInt()
             view.layoutParams = RecyclerView.LayoutParams(targetW, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginEnd = (16 * dp).toInt()
             }
