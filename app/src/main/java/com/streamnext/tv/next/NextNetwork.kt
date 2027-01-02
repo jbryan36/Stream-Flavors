@@ -41,7 +41,7 @@ class NextNetwork(
             return
         }
 
-        val normalizedBase = config.addonBaseUrl.trimEnd('/')
+        val normalizedBase = config.addonBaseUrl.removeSuffix("/manifest.json").trimEnd('/')
         val cleanId = imdbId.trim().substringBefore(":")
         val streamId = if (mediaType == "series" && season != null && episode != null) {
             "$cleanId:$season:$episode"
@@ -86,12 +86,19 @@ class NextNetwork(
         val out = mutableListOf<ResolvedStreamCandidate>()
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
-            val url = obj.optString("url").takeIf { it.isNotBlank() }
-            val infoHash = obj.optString("infoHash").takeIf { it.isNotBlank() }
+            val url = obj.optString("url").trim().takeIf { it.isNotBlank() }
+            val infoHash = obj.optString("infoHash").trim().takeIf { it.isNotBlank() }
             if (url == null && infoHash == null) continue
-            val title = obj.optString("title").ifBlank { obj.optString("name") }.ifBlank { "Stream ${i + 1}" }
+
+            val rawName = obj.optString("name").replace("\n", " • ").trim()
+            val rawTitle = obj.optString("title").lineSequence().firstOrNull().orEmpty().trim()
+            val displayTitle = listOf(rawName, rawTitle)
+                .filter { it.isNotBlank() }
+                .joinToString(" - ")
+                .ifBlank { "Fuente ${i + 1}" }
+
             out += ResolvedStreamCandidate(
-                title = title,
+                title = displayTitle,
                 url = url,
                 infoHash = infoHash
             )
