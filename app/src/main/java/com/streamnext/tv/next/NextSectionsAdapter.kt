@@ -159,10 +159,20 @@ class NextSectionsAdapter(
 
             onLoadImage(holder.image, item.thumbnailUrl)
 
-            holder.itemView.setOnFocusChangeListener { v, hasFocus ->
-                val scale = if (hasFocus) 1.05f else 1.0f
-                v.animate().scaleX(scale).scaleY(scale).setDuration(130).start()
-            }
+            // Dentro de CardsAdapter.onBindViewHolder en NextSectionsAdapter.kt:
+holder.itemView.setOnFocusChangeListener { v, hasFocus ->
+    val scale = if (hasFocus) 1.05f else 1.0f
+    v.animate().scaleX(scale).scaleY(scale).setDuration(130).start()
+
+    if (hasFocus) {
+        // Desplaza suavemente la fila activa hacia la parte superior del contenedor
+        val rowView = v.parent?.parent as? View ?: return@setOnFocusChangeListener
+        val viewport = rowView.parent as? RecyclerView ?: return@setOnFocusChangeListener
+        val targetOffset = rowView.top - (16 * v.resources.displayMetrics.density).toInt()
+        viewport.smoothScrollBy(0, targetOffset)
+    }
+}
+
             holder.itemView.setOnClickListener { onItemClick(item) }
         }
 
