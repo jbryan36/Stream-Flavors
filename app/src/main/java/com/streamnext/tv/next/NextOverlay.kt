@@ -297,7 +297,7 @@ class NextOverlay(
         return sectionBox
     }
 
-    private fun createHorizontalCard(
+ private fun createHorizontalCard(
         item: NextItem,
         rowIndex: Int,
         hScroll: HorizontalScrollView,
@@ -305,7 +305,53 @@ class NextOverlay(
     ): View {
         val cardView = LayoutInflater.from(context)
             .inflate(R.layout.item_next_card, sectionBox as? ViewGroup, false)
-                var loadedStreams: List<ResolvedStreamCandidate> = emptyList()
+
+        val thumbFrame = cardView.findViewById<View>(R.id.thumbFrame)
+        val imageView = cardView.findViewById<ImageView>(R.id.cardImage)
+        val badgeView = cardView.findViewById<TextView>(R.id.thumbBadge)
+        val progressView = cardView.findViewById<android.widget.ProgressBar>(R.id.thumbProgress)
+        val titleView = cardView.findViewById<TextView>(R.id.cardTitle)
+        val subView = cardView.findViewById<TextView>(R.id.cardSub)
+
+        cardView.layoutParams = LinearLayout.LayoutParams(dp(268), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(18)
+        }
+        thumbFrame?.layoutParams?.height = dp(150)
+
+        badgeView?.apply {
+            text = if (item.isCurrent) "▶ ${item.badge}" else item.badge
+            visibility = if (item.badge.isBlank()) View.GONE else View.VISIBLE
+        }
+
+        val pct = item.progressPercent ?: 0
+        progressView?.apply {
+            visibility = if (pct in 1..99) View.VISIBLE else View.GONE
+            progress = pct
+        }
+
+        titleView?.text = item.title
+        subView?.apply {
+            text = item.subtitle.orEmpty()
+            visibility = if (item.subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
+
+        if (imageView != null) {
+            if (onLoadImage != null) {
+                onLoadImage.invoke(imageView, item.thumbnailUrl)
+            } else {
+                artworkLoader.loadOptimizedThumbnail(
+                    imageView = imageView,
+                    existingPosterUrl = item.thumbnailUrl,
+                    imdbId = item.id,
+                    title = item.title,
+                    year = item.badge,
+                    mediaType = "series",
+                    placeholderResId = android.R.color.darker_gray
+                )
+            }
+        }
+
+        var loadedStreams: List<ResolvedStreamCandidate> = emptyList()
         var selectedStreamIdx = 0
         var isSelectingSource = false
 
@@ -424,7 +470,10 @@ class NextOverlay(
                 episode = if (type.equals("series", true)) (e ?: 1) else null
             ) { result ->
                 cardView.post {
+                    // Filtra solo streams con URL HTTP directa válida para mpv / ExoPlayer
                     val streams = result.getOrNull().orEmpty()
+                        .filter { !it.url.isNullOrBlank() && it.url.startsWith("http") }
+
                     if (streams.isEmpty()) {
                         sourceCounterText.text = "Sin fuentes"
                         sourceNameText.text = "No disponible"
@@ -442,78 +491,10 @@ class NextOverlay(
                 }
             }
         }
-        val thumbFrame = cardView.findViewById<View>(R.id.thumbFrame)
-        val imageView = cardView.findViewById<ImageView>(R.id.cardImage)
-        val badgeView = cardView.findViewById<TextView>(R.id.thumbBadge)
-        val progressView = cardView.findViewById<android.widget.ProgressBar>(R.id.thumbProgress)
-        val titleView = cardView.findViewById<TextView>(R.id.cardTitle)
-        val subView = cardView.findViewById<TextView>(R.id.cardSub)
-
-        cardView.layoutParams = LinearLayout.LayoutParams(dp(268), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = dp(18)
-        }
-        thumbFrame?.layoutParams?.height = dp(150)
-
-        badgeView?.apply {
-            text = if (item.isCurrent) "▶ ${item.badge}" else item.badge
-            visibility = if (item.badge.isBlank()) View.GONE else View.VISIBLE
-        }
-
-        val pct = item.progressPercent ?: 0
-        progressView?.apply {
-            visibility = if (pct in 1..99) View.VISIBLE else View.GONE
-            progress = pct
-        }
-
-        titleView?.text = item.title
-        subView?.apply {
-            text = item.subtitle.orEmpty()
-            visibility = if (item.subtitle.isNullOrBlank()) View.GONE else View.VISIBLE
-        }
-
-        if (imageView != null) {
-            if (onLoadImage != null) {
-                onLoadImage.invoke(imageView, item.thumbnailUrl)
-            } else {
-                artworkLoader.loadOptimizedThumbnail(
-                    imageView = imageView,
-                    existingPosterUrl = item.thumbnailUrl,
-                    imdbId = item.id,
-                    title = item.title,
-                    year = item.badge,
-                    mediaType = "series",
-                    placeholderResId = android.R.color.darker_gray
-                )
-            }
-        }
-
-        cardView.setOnFocusChangeListener { v, hasFocus ->
-            val scale = if (hasFocus) 1.04f else 1.0f
-            v.animate().scaleX(scale).scaleY(scale).setDuration(130).start()
-            if (hasFocus) {
-                hScroll.smoothScrollTo((v.left - dp(48)).coerceAtLeast(0), 0)
-                verticalScroll.smoothScrollTo(0, (sectionBox.top - dp(16)).coerceAtLeast(0))
-            }
-        }
-
-        cardView.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP && rowIndex == 0) {
-                hide()
-                return@setOnKeyListener true
-            }
-            false
-        }
-
-        cardView.setOnClickListener {
-            hide()
-            buildStremioLink(item)?.let { stremioUri ->
-                onLaunchStremioLink(stremioUri)
-            }
-        }
 
         return cardView
     }
-
+ 
     private fun focusFirstCard() {
         rowsContainer.post {
             val firstSection = rowsContainer.getChildAt(0) as? ViewGroup ?: return@post
