@@ -27,6 +27,11 @@ class MpvPlayerEngine(
     private var released = false
     private var previousExoVisibility: Int? = null
 
+    private var pendingStreamUrl: String? = null
+    private var pendingSubtitleUrl: String? = null
+    private var pendingHeaders: Map<String, String> = emptyMap()
+    private var isSwitchingSource = false
+
     private val panNames = arrayOf("Ajustar", "Estirar", "Zoom")
     private var resizeIndex = 0
 
