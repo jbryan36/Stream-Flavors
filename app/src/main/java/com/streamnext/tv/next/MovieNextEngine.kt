@@ -69,7 +69,7 @@ class MovieNextEngine(context: Context) {
             if (base.isBlank()) return emptyList()
 
             // Catálogo maestro de películas de LAT-ADD
-            val url = "$base/catalog/movie"
+            val url = AddonCatalogResolver.resolveCatalogUrl(config.addonUrl, "movie") ?: return emptyList()
             val body = executeGet(url) ?: return emptyList()
             val metas = JSONObject(body).optJSONArray("metas") ?: return emptyList()
 
