@@ -67,7 +67,7 @@ class SeriesNextEngine(context: Context) {
             if (base.isBlank()) return emptyList()
 
             // Catálogo maestro de series de LAT-ADD
-            val url = "$base/catalog/series"
+            val url = AddonCatalogResolver.resolveCatalogUrl(config.addonUrl, "series") ?: return emptyList()
             val body = executeGet(url) ?: return emptyList()
             val metas = JSONObject(body).optJSONArray("metas") ?: return emptyList()
 
