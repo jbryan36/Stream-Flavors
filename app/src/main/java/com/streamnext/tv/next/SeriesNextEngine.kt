@@ -24,9 +24,90 @@ class SeriesNextEngine(context: Context) {
         .followRedirects(true)
         .build()
 
-    // Caché en memoria por serie + temporada para carga on-demand sin repetir red
+    // Caché en memoria por serie + temporada
     private val seasonEpisodesCache = mutableMapOf<String, List<NextItem>>()
+    // Caché del catálogo de series del addon
+    private var seriesCatalogCache: List<NextItem>? = null
 
+    // ------------------------------------------------------------
+    // 1. CATÁLOGO DE SERIES DEL ADDON (PRIMERO)
+    // ------------------------------------------------------------
+    fun loadSeriesCatalogFirst(
+        currentTt: String? = null,
+        onReady: (catalog: List<NextItem>) -> Unit
+    ) {
+        seriesCatalogCache?.let { cached ->
+            val marked = markCurrentSeries(cached, currentTt)
+            scope.launch(Dispatchers.Main) { onReady(marked) }
+            return
+        }
+
+        scope.launch {
+            val items = fetchAddonSeriesCatalog()
+            if (items.isNotEmpty()) {
+                seriesCatalogCache = items
+                val marked = markCurrentSeries(items, currentTt)
+                withContext(Dispatchers.Main) { onReady(marked) }
+            } else {
+                withContext(Dispatchers.Main) { onReady(emptyList()) }
+            }
+        }
+    }
+
+    private fun fetchAddonSeriesCatalog(): List<NextItem> {
+        return try {
+            val config = WatchNextConfigReader.readConfig(
+                context = appContext,
+                fallbackTmdbKey = "",
+                fallbackAddonUrl = ""
+            )
+            val base = config.addonUrl
+                .removeSuffix("/manifest.json")
+                .trimEnd('/')
+            if (base.isBlank()) return emptyList()
+
+            // Catálogo maestro de series de LAT-ADD
+            val url = "$base/catalog/series/lat-add_series.json?skip=0"
+            val body = executeGet(url) ?: return emptyList()
+            val metas = JSONObject(body).optJSONArray("metas") ?: return emptyList()
+
+            val out = mutableListOf<NextItem>()
+            val limit = minOf(metas.length(), 50)
+            for (i in 0 until limit) {
+                val meta = metas.optJSONObject(i) ?: continue
+                val id = meta.optString("id").trim()
+                val title = meta.optString("name").trim()
+                if (id.isBlank() || title.isBlank()) continue
+
+                out += NextItem(
+                    id = id,
+                    badge = meta.optString("releaseInfo").take(4).ifBlank { "Serie" },
+                    title = title,
+                    thumbnailUrl = meta.optString("poster")
+                        .takeIf { it.isNotBlank() && it != "null" },
+                    isCurrent = false,
+                    payload = mapOf(
+                        "imdbId" to id,
+                        "title" to title,
+                        "mediaType" to "series"
+                    )
+                )
+            }
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun markCurrentSeries(list: List<NextItem>, currentTt: String?): List<NextItem> {
+        if (currentTt.isNullOrBlank()) return list
+        val clean = currentTt.substringBefore(":")
+        return list.map { it.copy(isCurrent = it.id == clean) }
+    }
+
+    // ------------------------------------------------------------
+    // 2. EPISODIOS (lo que ya tenías)
+    // ------------------------------------------------------------
     fun buildEpisodesEntryCard(
         imdbId: String,
         season: Int = 1,
@@ -78,6 +159,31 @@ class SeriesNextEngine(context: Context) {
         }
     }
 
+    // ------------------------------------------------------------
+    // 3. LLAMADA UNIFICADA PARA SERIES
+    //    (catálogo primero, luego episodios)
+    // ------------------------------------------------------------
+    fun loadForSeriesPlayback(
+        imdbId: String,
+        season: Int,
+        currentEpisode: Int,
+        onCatalog: (List<NextItem>) -> Unit,
+        onEpisodes: (header: String, episodes: List<NextItem>) -> Unit
+    ) {
+        val cleanTt = imdbId.trim().substringBefore(":")
+
+        // 1) Catálogo del addon (prioridad)
+        loadSeriesCatalogFirst(currentTt = cleanTt, onReady = onCatalog)
+
+        // 2) Episodios de la temporada actual
+        loadSeasonEpisodesOnDemand(
+            imdbId = cleanTt,
+            season = season,
+            currentEpisode = currentEpisode,
+            onReady = onEpisodes
+        )
+    }
+
     private fun fetchCinemetaEpisodes(
         seriesTt: String,
         season: Int,
@@ -105,7 +211,8 @@ class SeriesNextEngine(context: Context) {
                 val epNum = ep.optInt("episode", list.size + 1)
                 val epTitle = ep.optString("title", "Episodio $epNum")
                 val epId = ep.optString("id", "$seriesTt:$season:$epNum")
-                val thumb = ep.optString("thumbnail", "").takeIf { it.isNotBlank() && it != "null" }
+                val thumb = ep.optString("thumbnail", "")
+                    .takeIf { it.isNotBlank() && it != "null" }
 
                 list += NextItem(
                     id = epId,
@@ -148,6 +255,7 @@ class SeriesNextEngine(context: Context) {
 
     fun clear() {
         seasonEpisodesCache.clear()
+        seriesCatalogCache = null
         client.dispatcher.cancelAll()
         scope.cancel()
     }
