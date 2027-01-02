@@ -108,11 +108,14 @@ class NextSectionsAdapter(
         private val tag: TextView = itemView.findViewById(R.id.sectionTag)
         private val rail: RecyclerView = itemView.findViewById(R.id.cardsRail)
 
-        init {
-            rail.layoutManager = LinearLayoutManager(itemView.context, RecyclerView.HORIZONTAL, false)
-            rail.setRecycledViewPool(pool)
-            rail.itemAnimator = null
-        }
+// Dentro de CardsVH en NextSectionsAdapter.kt
+init {
+    rail.layoutManager = LinearLayoutManager(itemView.context, RecyclerView.HORIZONTAL, false)
+    rail.setRecycledViewPool(pool)
+    rail.itemAnimator = null
+    rail.isFocusable = false
+    rail.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+}
 
         fun bind(
             row: OverlayRow.Cards,
